@@ -611,8 +611,8 @@ ${inr(balanceDue(o))} is still unpaid on this order.` : ""))) {
           display: "flex", flexDirection: "column", position: "relative", zIndex: 40,
           borderRight: `1px solid ${C.border}` }}>
         <div className="flex items-center gap-3" style={{ padding: "20px 18px 22px" }}>
-          <div className="flex items-center justify-center rounded-xl" style={{ background: C.navy, width: 40, height: 40 }}>
-            <Logo size={26} />
+          <div className="flex items-center justify-center rounded-xl" style={{ background: "#fff", width: 40, height: 40, border: `1px solid ${C.border}` }}>
+            <Logo size={32} />
           </div>
           <div>
             <p style={{ color: C.navy, fontWeight: 700, fontSize: 15, lineHeight: 1, letterSpacing: "-.01em" }}>Whites &amp; Brights</p>

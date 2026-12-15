@@ -796,8 +796,8 @@ function Shell({ profile, onExit, logout, crumb, children, toast }) {
       )}
       <header className="wb-hq-header flex items-center justify-between flex-wrap" style={{ padding: "18px 28px", borderBottom: "1px solid rgba(255,255,255,.08)", gap: 12 }}>
         <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center rounded-xl" style={{ background: "rgba(255,255,255,.08)", width: 40, height: 40 }}>
-            <Logo size={26} />
+          <div className="flex items-center justify-center rounded-xl" style={{ background: "#fff", width: 40, height: 40 }}>
+            <Logo size={34} />
           </div>
           <div>
             <p style={{ fontWeight: 700, fontSize: 15, lineHeight: 1 }}>Whites &amp; Brights</p>

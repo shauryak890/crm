@@ -35,8 +35,8 @@ export default function Login() {
 
         <div className="flex items-center gap-3" style={{ position: "relative", zIndex: 2 }}>
           <div className="flex items-center justify-center rounded-2xl"
-            style={{ background: "rgba(255,255,255,.08)", width: 50, height: 50, border: "1px solid rgba(255,255,255,.08)" }}>
-            <Logo size={32} />
+            style={{ background: "#fff", width: 50, height: 50 }}>
+            <Logo size={42} />
           </div>
           <div>
             <p style={{ fontWeight: 700, fontSize: 17, lineHeight: 1, letterSpacing: "-.01em" }}>Whites &amp; Brights</p>
@@ -81,8 +81,8 @@ export default function Login() {
       <main className="wb-login-form wb-enter"
         style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "48px 56px" }}>
         <div style={{ width: 400, maxWidth: "100%" }}>
-          <div className="flex items-center justify-center rounded-xl" style={{ background: C.navy, width: 48, height: 48, marginBottom: 18 }}>
-            <Logo size={30} />
+          <div className="flex items-center justify-center rounded-xl" style={{ background: "#fff", width: 48, height: 48, marginBottom: 18, border: `1px solid ${C.border}` }}>
+            <Logo size={40} />
           </div>
           <h2 style={{ fontSize: 26, fontWeight: 700, color: C.navy, letterSpacing: "-.02em", lineHeight: 1.15, marginBottom: 6 }}>
             Sign in to your store

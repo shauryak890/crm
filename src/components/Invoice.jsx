@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from "react";
+import wnbLogoPath from "../assets/brand/wnb-logo.png";
+// A full address, so the logo still loads in the print pop-up window.
+const wnbLogo = typeof window !== "undefined" ? new URL(wnbLogoPath, window.location.href).href : wnbLogoPath;
 import JsBarcode from "jsbarcode";
 import { Printer, X, MessageCircle, Tag as TagIcon, FileText } from "lucide-react";
 import { C, DISPLAY, STORE, inr, collected, orderRef } from "../theme";
-import { Logo, Btn, iconBtn } from "./ui";
+import { Btn, iconBtn } from "./ui";
 import * as api from "../lib/api";
 import { rollupCustomer } from "../lib/api";
 
@@ -326,11 +329,8 @@ function InvoiceBody({ order, items, loading, prevAmount, paidNow, balance, acti
   return (
     <div style={{ color: "#000" }}>
       <div className="flex flex-col items-center" style={{ marginBottom: 16 }}>
-        <div className="flex items-center justify-center rounded-2xl" style={{ background: C.navy, width: 76, height: 76, marginBottom: 8 }}>
-          <Logo size={48} />
-        </div>
-        <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 18, color: C.navy }}>{STORE.name}</div>
-        <div style={{ fontSize: 11, color: C.textMute, letterSpacing: ".08em", textTransform: "uppercase", marginTop: 2 }}>{STORE.tagline}</div>
+        {/* Full address (see the import) so it also prints from the pop-up window. */}
+        <img src={wnbLogo} alt={`${STORE.name} · ${STORE.tagline}`} style={{ width: 200, height: "auto", display: "block" }} />
       </div>
 
       <h2 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, textAlign: "center", margin: "6px 0 16px" }}>Invoice #{orderRef(order)}</h2>

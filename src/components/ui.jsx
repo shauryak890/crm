@@ -1,17 +1,12 @@
 import React, { useState, useMemo } from "react";
+import wnbMark from "../assets/brand/wnb-mark.png";
 import { Search, X } from "lucide-react";
 import { C, DISPLAY } from "../theme";
 
+// The real Whites & Brights mark (hanger + swoosh), on a transparent
+// background. Put it on a white tile: it's navy and teal.
 export function Logo({ size = 38 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none">
-      <path d="M24 9.5c0-2.2 1.9-4 4.1-4 2.1 0 3.9 1.8 3.9 4" stroke={C.teal} strokeWidth="2.6" strokeLinecap="round" />
-      <path d="M24 9.5v2.6" stroke={C.teal} strokeWidth="2.6" strokeLinecap="round" />
-      <path d="M24 12.5 8.5 27c-1.4 1.3-.5 2.6 1 3l14.5 3.6 14.5-3.6c1.5-.4 2.4-1.7 1-3L24 12.5Z" fill="#fff" />
-      <path d="M7.5 33c5.5-3.6 12-4.6 18-2.4 6 2.2 9.6 5.4 9.6 5.4-6.2-2-12.3-2.8-18-1.4-5.6 1.4-9.6 .9-9.6-1.6Z" fill={C.teal} />
-      <circle cx="29" cy="34" r="1.5" fill="#fff" />
-    </svg>
-  );
+  return <img src={wnbMark} width={size} height={size} alt="Whites & Brights" style={{ display: "block", objectFit: "contain" }} />;
 }
 
 export function Badge({ tone = "muted", children }) {
