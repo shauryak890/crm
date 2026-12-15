@@ -71,7 +71,17 @@ export const BUILTIN_RULES = [
   {
     item: "Sell a monthly plan", go: "pos",
     keywords: ["sell plan", "plan sell", "plan kaise", "subscription sell", "subscription kaise", "plan bechna", "membership dena", "plan activate", "plan renew", "renew plan"],
-    answer: "On Point of Sale, enter the customer's phone number first (they must already be saved). A Sell plan button appears under their name: pick Silver, Gold, Platinum or Elite Family. Their kilos are then deducted automatically on every per-kg bill.",
+    answer: "On Point of Sale, enter the customer's phone number first (they must already be saved). A Sell plan button appears under their name: pick Silver, Gold, Platinum or Elite Family. On their next bills you choose “Use plan” or “Bill without plan”; a plan only covers laundry by weight (wash & fold, wash & iron), never dry cleaning, polish or steam press.",
+  },
+  {
+    item: "Customer with a plan: use it or not", go: "pos",
+    keywords: ["use plan", "plan use", "plan use karna", "plan customer", "plan customer bill", "customer ke paas plan", "subscription customer ka bill", "plan wale ka bill", "plan wale customer", "bill without plan", "plan se bill", "plan wala customer", "subscription customer", "subscription use", "plan me dry clean", "dry clean plan me", "plan kaha lagega", "plan kis par", "plan me kya aata", "plan cover", "subscription me dry clean", "plan apply"],
+    answer: "When a customer with a plan comes in, their plan shows under their name with two buttons: Use plan or Bill without plan. Ask the customer and pick one; the bill can't be saved until you do. The plan only pays for laundry by weight (wash & fold, wash & iron, premium / woollen laundry). Dry cleaning, polish and steam press are always charged, even if priced per kg; the cart marks each line PLAN or NOT IN PLAN.",
+  },
+  {
+    item: "Bill saved twice / duplicate bill", go: "sales",
+    keywords: ["duplicate bill", "bill do baar", "do baar bill", "double bill", "bill double", "same bill again", "already saved", "bill dobara", "do bar ban gaya", "bill repeat ho gaya", "duplicate order", "order do baar", "same order twice"],
+    answer: "The CRM now stops a bill being saved twice: Pay & Bill locks as soon as you press it, and if the internet drops and you press again, it finishes the same bill instead of making a new one. If the same phone and amount was billed in the last 15 minutes, it asks before billing again: say No unless the customer really brought a second lot. Found a duplicate anyway? Ask your admin to delete the extra one in Sales.",
   },
   {
     item: "Check a customer's plan balance", go: "subscriptions",

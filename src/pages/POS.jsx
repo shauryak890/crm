@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { planSplit, planCovers, recentSameBill, newBillRef } from "../lib/billing";
 import {
   Search, Shirt, ShoppingCart, Trash2, Banknote, Printer, X, Plus, UserCheck, Camera, FileText, Pencil,
   Users as UsersIcon, Maximize2, Minimize2, Image as ImageIcon, BadgePercent, Store, Sparkles,
@@ -100,6 +101,14 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
   const [category, setCategory] = useState("All");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // Locks Pay the instant it's pressed (state updates too late to stop a
+  // double click or F2 + click), and a one-time id per bill so a retry
+  // can't save it twice.
+  const payingRef = useRef(false);
+  const billRefRef = useRef(null);
+  // Customer with a laundry plan: null = staff haven't chosen yet,
+  // true = use the plan on this bill, false = bill without it.
+  const [usePlan, setUsePlan] = useState(null);
 
   // Inline client details (no dropdown — typing the phone matches an
   // existing customer; otherwise a new one is created on bill).
@@ -253,6 +262,7 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
   const subRemainingKg = activeSubscription
     ? Math.max(0, Number(activeSubscription.weight_limit_kg) - Number(activeSubscription.weight_used_kg))
     : 0;
+  useEffect(() => { setUsePlan(null); }, [activeSubscription?.id]);
 
   // Sell a plan to whoever is currently matched at the counter. Requires
   // an existing (saved) customer — a brand-new walk-in is only created
@@ -456,6 +466,7 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
     const entry = {
       key: editingKey || Date.now(),
       product_name: modal.name,
+      category: modal.category || "",
       service_type: serviceLabel,
       addons,                                              // kept for editing
       express,
@@ -487,24 +498,15 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
 
   const sub = cart.reduce((a, i) => a + i.line_total, 0);
 
-  // ---- Subscription auto-split ---------------------------------------
-  // Walk the kg-priced cart lines in order, covering as much weight as
-  // the remaining subscription balance allows (at that line's own
-  // effective ₹/kg, so express pricing is respected) — free until the
-  // balance runs out, then normal pricing resumes for the rest.
-  let subKgCovered = 0, subAmountCovered = 0;
-  if (activeSubscription && subRemainingKg > 0) {
-    let left = subRemainingKg;
-    for (const i of cart) {
-      if (left <= 0 || i.unit !== "kg" || !i.weight_kg) continue;
-      const covered = Math.min(left, Number(i.weight_kg));
-      const rate = i.line_total / Number(i.weight_kg); // effective ₹/kg incl. express
-      subAmountCovered += covered * rate;
-      subKgCovered += covered;
-      left -= covered;
-    }
-    subAmountCovered = Math.round(subAmountCovered);
-  }
+  // ---- Laundry plan (subscription) -----------------------------------
+  // Only laundry by weight (wash & fold / wash & iron …) can come out of a
+  // plan — never dry cleaning, polish or steam press — and only when staff
+  // choose "Use plan" for this bill.
+  const productCategory = useMemo(() => new Map(outletProducts.map((p) => [p.name, p.category || ""])), [outletProducts]);
+  const catOf = (i) => i.category || productCategory.get(i.product_name) || "";
+  const plan = planSplit(cart, activeSubscription ? subRemainingKg : 0, !!activeSubscription && usePlan === true, catOf);
+  const subKgCovered = plan.kg, subAmountCovered = plan.amount;
+  const planChoiceNeeded = !!activeSubscription && subRemainingKg > 0 && plan.eligibleKg > 0 && usePlan === null;
 
   const subAfter = Math.max(0, sub - subAmountCovered);
   // Enforce the new-customer cap in the maths too, as a safety net.
@@ -541,7 +543,7 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
   const blockBill = overCapacity && earliestFree !== null;
 
   const pay = async (received) => {
-    if (!cart.length || busy) return;
+    if (!cart.length || busy || payingRef.current) return;
     setErr("");
     // Required fields (per project decision: everything required).
     if (!name.trim())    { setErr("Customer name is required."); return; }
@@ -559,6 +561,10 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
       setErr(`${fmtDay(dueDate)} is full (${bookedToday}/${DAILY_CAPACITY} clothes). Pick a free day — earliest is ${fmtDay(earliestFree)}.`);
       return;
     }
+    if (planChoiceNeeded) {
+      setErr(`${matched?.first_name || "This customer"} has a ${activeSubscription.plan_name} plan. Choose “Use plan” or “Bill without plan” first.`);
+      return;
+    }
 
     // Derive payment status from what the customer actually paid.
     const paid = Math.max(0, Math.min(Number(received) || 0, total));
@@ -573,6 +579,13 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
       if (!confirm(`Bill this ${inr(total)} order to ${outletName}?\n\nThe order will be recorded against that outlet.`)) return;
     }
 
+    // Same phone, same amount, saved in the last few minutes: probably
+    // already billed (double press, or billed again after a slow save).
+    const sameBill = recentSameBill(orders, { phone, total, outlet_id: isSuperAdmin ? billingOutletId : profile?.outlet_id });
+    if (sameBill && !confirm(`A bill for this number for ${inr(total)} was already saved a few minutes ago: #${orderRef(sameBill)}.\n\nBill it AGAIN as a new order?`)) return;
+
+    payingRef.current = true;
+    if (!billRefRef.current) billRefRef.current = newBillRef();
     setBusy(true);
     try {
       // For a super-admin the row's outlet_id can't come from the DB
@@ -622,6 +635,7 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
         delivery_status: "Pending",
         order_status: "Order Placed",
         channel: "walk-in",
+        client_ref: billRefRef.current,
         // Only sent when an occasion offer was applied (keeps billing working
         // even before supabase/occasions.sql is run).
         ...(occasionApplied && matched && effectiveDisc > 0 ? { occasion_offer: occasionApplied.key } : {}),
@@ -631,15 +645,17 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
       };
       // Strip frontend-only fields (`key`, `addons`) — they aren't columns
       // on order_items. `service_type` already holds the combined label.
-      const items = cart.map(({ key, addons, ptc, qid, ...rest }) => rest);
+      const items = cart.map(({ key, addons, ptc, qid, category, ...rest }) => rest); // eslint-disable-line no-unused-vars
       const ok = await onPay(order, items);
       if (ok) {
         // "Price to confirm" items: tell HQ which bill they went on.
         const qids = cart.filter((i) => i.qid).map((i) => i.qid);
         if (qids.length && ok?.id) api.linkAssistantQuestions(qids, ok).catch((e) => console.warn("link assistant questions failed:", e.message));
-        if (activeSubscription && subKgCovered > 0) {
+        // A bill that was already saved (retry) has already used its plan kg.
+        if (activeSubscription && subKgCovered > 0 && !ok.reused) {
           onUseSubscription && onUseSubscription(activeSubscription, subKgCovered);
         }
+        billRefRef.current = null; setUsePlan(null);
         setCart([]); setDisc(0); setTax(0); setAmountReceived("");
         setOccasionApplied(null); setShowDates(false); setNewBday(""); setNewAnniv(""); setQuickBday(null);
         setName(""); setPhone(""); setAddress("");
@@ -651,6 +667,7 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
     } catch (e) {
       setErr(e.message || "Could not save order.");
     }
+    payingRef.current = false;
     setBusy(false);
   };
 
@@ -880,9 +897,23 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
               </div>
             )}
             {activeSubscription && (
-              <div className="flex items-center justify-between rounded-xl" style={{ background: "#EAF7F0", color: C.green, padding: "8px 12px", fontSize: 12, fontWeight: 700 }}>
-                <span>✓ {activeSubscription.plan_name} · {subRemainingKg.toFixed(1)} kg left</span>
-                {subKgCovered > 0 && <span>{subKgCovered.toFixed(1)} kg free this order</span>}
+              <div className="rounded-xl" style={{ background: planChoiceNeeded ? C.amberLt : "#EAF7F0", border: planChoiceNeeded ? `1px solid ${C.amber}` : "none", padding: "9px 12px", fontSize: 12 }}>
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span style={{ fontWeight: 700, color: planChoiceNeeded ? "#9A6514" : C.green }}>✓ {activeSubscription.plan_name} plan · {subRemainingKg.toFixed(1)} kg left</span>
+                  <span className="inline-flex" style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 9, padding: 2 }}>
+                    {[[true, "Use plan"], [false, "Bill without plan"]].map(([v, label]) => (
+                      <button key={label} type="button" onClick={() => setUsePlan(v)} className="wb-press"
+                        style={{ border: "none", borderRadius: 7, padding: "4px 10px", fontSize: 11.5, fontWeight: 700, cursor: "pointer",
+                          background: usePlan === v ? (v ? C.green : C.navy) : "transparent", color: usePlan === v ? "#fff" : C.textMute }}>{label}</button>
+                    ))}
+                  </span>
+                </div>
+                <p style={{ marginTop: 5, color: C.textMute, fontWeight: 500, lineHeight: 1.45 }}>
+                  {planChoiceNeeded ? "Ask the customer: use their plan for the laundry on this bill, or pay for it?"
+                    : usePlan === true ? (subKgCovered > 0 ? `${subKgCovered.toFixed(1)} kg of laundry comes out of the plan on this bill.` : "Only laundry by weight (wash & fold, wash & iron) comes out of the plan. Add it to the cart.")
+                    : usePlan === false ? "Plan not used: everything on this bill is charged."
+                    : "The plan covers laundry by weight only (wash & fold, wash & iron), never dry cleaning, polish or steam press."}
+                </p>
               </div>
             )}
             {!matched && isNewCustomer && (
@@ -1028,6 +1059,8 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
                 <div>
                   <p style={{ fontWeight: 700, fontSize: 13.5, color: C.navy }}>
                     {i.product_name}
+                    {usePlan === true && plan.keys.has(i.key) && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: C.green, background: C.greenLt, padding: "2px 7px", borderRadius: 99, verticalAlign: 2 }}>PLAN</span>}
+                    {usePlan === true && activeSubscription && i.unit === "kg" && !planCovers(i, catOf(i)) && <span title="Plans cover laundry by weight only" style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: C.textMute, background: C.bg, padding: "2px 7px", borderRadius: 99, verticalAlign: 2 }}>NOT IN PLAN</span>}
                     {i.ptc && <span title="HQ will confirm this price before pickup" style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: "#9A6514", background: C.amberLt, padding: "2px 7px", borderRadius: 99, verticalAlign: 2 }}>PRICE TO CONFIRM</span>}
                   </p>
                   <p style={{ fontSize: 11.5, color: C.textFaint, marginTop: 2 }}>

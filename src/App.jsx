@@ -326,7 +326,7 @@ export default function App() {
   const onPay = async (order, items) => {
     try {
       const o = await api.createOrder({ order, items });
-      toast(`Order #${orderRef(o)} billed · ${inr(o.total)}`);
+      toast(o.reused ? `This bill was already saved as #${orderRef(o)}. It was not billed twice.` : `Order #${orderRef(o)} billed · ${inr(o.total)}`);
       await refresh();
       setInvoiceOrder(o);
       return o;

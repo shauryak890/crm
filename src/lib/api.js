@@ -110,12 +110,36 @@ function sanitizeOrderItem(it, orderId) {
   return row;
 }
 
+// `order.client_ref` is a one-time id for this bill (supabase/order_dedupe.sql).
+// If the same bill arrives twice (Pay pressed twice, or a retry after the
+// internet dropped), the database refuses the copy and we hand back the bill
+// that was already saved, marked `reused`, instead of creating a second one.
+let clientRefOff = false;
+async function fillMissingItems(orderId, items) {
+  if (!items?.length) return;
+  const { count, error } = await supabase.from("order_items").select("id", { count: "exact", head: true }).eq("order_id", orderId);
+  if (error || count) return;
+  const { error: e2 } = await supabase.from("order_items").insert(items.map((i) => sanitizeOrderItem(i, orderId)));
+  if (e2) throw e2;
+}
 export async function createOrder({ order, items }) {
-  const { data: created, error } = await supabase
-    .from("orders")
-    .insert(order)
-    .select()
-    .single();
+  let row = clientRefOff ? { ...order, client_ref: undefined } : order;
+  if (row.client_ref === undefined) { const { client_ref, ...rest } = row; row = rest; } // eslint-disable-line no-unused-vars
+  let { data: created, error } = await supabase.from("orders").insert(row).select().single();
+
+  // Database not updated yet: save without the id (the on-screen guard still applies).
+  if (error && row.client_ref && /client_ref/i.test(error.message) && !/duplicate|unique/i.test(error.message)) {
+    clientRefOff = true;
+    const { client_ref, ...rest } = row; // eslint-disable-line no-unused-vars
+    ({ data: created, error } = await supabase.from("orders").insert(rest).select().single());
+  }
+  // The same bill was already saved: return that one (and finish it if its items never arrived).
+  if (error && row.client_ref && (error.code === "23505" || /duplicate|unique/i.test(error.message)) && /client_ref/i.test(`${error.message} ${error.details || ""}`)) {
+    const { data: existing, error: e3 } = await supabase.from("orders").select("*").eq("client_ref", row.client_ref).maybeSingle();
+    if (e3 || !existing) throw error;
+    await fillMissingItems(existing.id, items);
+    return { ...existing, reused: true };
+  }
   if (error) throw error;
 
   if (items?.length) {
@@ -123,7 +147,12 @@ export async function createOrder({ order, items }) {
     const { error: e2 } = await supabase.from("order_items").insert(rows);
     if (e2) {
       // Roll back the order so we don't leave an orphan visible in Sales.
-      await supabase.from("orders").delete().eq("id", created.id);
+      const { error: e4 } = await supabase.from("orders").delete().eq("id", created.id);
+      if (e4) {
+        // Couldn't remove it: say so plainly. Retrying this same bill fills in
+        // its items instead of creating a second order (when client_ref is on).
+        throw new Error(`The bill was saved as #${created.order_label || created.order_no} but its items weren't. Press Pay again to finish it (it won't be billed twice), or ask your admin to check #${created.order_label || created.order_no}.`);
+      }
       throw e2;
     }
   }

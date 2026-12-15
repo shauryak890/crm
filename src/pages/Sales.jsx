@@ -6,6 +6,7 @@ import { PageHead, Btn, Badge, DataTable, Modal, td, iconBtn, field, fieldLabel,
 import { PeriodStepper, usePeriod, FilterChips, Drawer, KV, SectionTitle, usePersistentState, SkeletonBlock } from "../components/kit";
 import { inPeriod, periodLabel, currentPeriod, toDate } from "../lib/period";
 import * as api from "../lib/api";
+import { duplicateOf } from "../lib/billing";
 
 const fmt = (s) => fmtDate(s);
 const fmtDateTime = (s) => s ? new Date(s).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -49,6 +50,8 @@ export default function Sales({
   const chips = CHIPS.map((c) => ({ ...c, count: scoped.filter(c.test).length }));
   const active = CHIPS.find((c) => c.key === chip) || CHIPS[0];
   const rows = useMemo(() => scoped.filter(active.test), [scoped, active]);
+  // Same phone + same amount billed again within 15 minutes: flag the later one.
+  const dupOf = useMemo(() => duplicateOf(orders), [orders]);
   const detail = detailId ? orders.find((o) => o.id === detailId) : null;
   const outletName = (id) => outlets.find((x) => x.id === id)?.name?.replace(/^Patna\s*-\s*/i, "") || "—";
 
@@ -132,6 +135,12 @@ export default function Sales({
                 <span title={editTitle(o)} className="inline-flex items-center gap-1"
                   style={{ marginLeft: 6, fontSize: 9.5, fontWeight: 700, color: C.amber, background: C.amberLt, padding: "2px 6px", borderRadius: 99, verticalAlign: "middle" }}>
                   <History size={9} /> Edited
+                </span>
+              )}
+              {dupOf.get(o.id) && (
+                <span title={`Same phone and amount as #${orderRef(dupOf.get(o.id))}, billed a few minutes earlier. If it's the same bill twice, ask an admin to delete one.`}
+                  style={{ marginLeft: 6, fontSize: 9.5, fontWeight: 700, color: C.red, background: C.redLt, padding: "2px 6px", borderRadius: 99, verticalAlign: "middle" }}>
+                  Possible duplicate of #{orderRef(dupOf.get(o.id))}
                 </span>
               )}
               {isSuperAdmin && !outletId && <div style={{ fontSize: 11, color: C.textFaint, fontWeight: 500 }}>{outletName(o.outlet_id)}</div>}
