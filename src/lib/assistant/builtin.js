@@ -84,6 +84,21 @@ export const BUILTIN_RULES = [
     answer: "The CRM now stops a bill being saved twice: Pay & Bill locks as soon as you press it, and if the internet drops and you press again, it finishes the same bill instead of making a new one. If the same phone and amount was billed in the last 15 minutes, it asks before billing again: say No unless the customer really brought a second lot. Found a duplicate anyway? Ask your admin to delete the extra one in Sales.",
   },
   {
+    item: "Keshri Nagar order (virtual outlet)", go: "apporders",
+    keywords: ["keshri nagar", "keshari nagar", "kesri nagar", "ksn", "ksn order", "virtual outlet", "virtual order", "virtual", "booked via", "keshri nagar ka order", "keshri nagar order", "online outlet", "pickup delivery outlet", "violet badge", "purple badge", "virtual tag", "virtual bin"],
+    answer: "Orders with a violet Keshri Nagar badge and a KSN number (e.g. KSN-12) were booked online through our Keshri Nagar pickup-and-delivery outlet. Phulwari washes them like any app order: weigh them in App Orders (also enter the bag weight for delivery), tag them, and move them through the stages. Their tags print VIRTUAL · KSN on top, so keep them in their own bin. The delivery partner picks up and delivers them.",
+  },
+  {
+    item: "Payment on a Keshri Nagar order", go: "sales",
+    keywords: ["keshri nagar payment", "keshri nagar order ka payment", "keshri nagar ka payment", "payment kaun lega", "paisa kaun lega", "payment kisko", "cash lena hai", "ksn payment", "virtual payment", "paid to hq", "hq payment", "keshri nagar paisa", "ksn ka payment", "virtual order payment", "cash le lu", "payment hq ko", "customer pays hq", "collect keshri nagar", "virtual outlet payment"],
+    answer: "Never take cash or UPI for a Keshri Nagar (KSN) order at the outlet. The customer pays Whites & Brights HQ directly, so the Collect payment button just shows whether HQ has been paid, and the CRM won't let the outlet change it. These orders are also left out of the outlet's own sales and dues.",
+  },
+  {
+    item: "Phulwari's share of Keshri Nagar orders", go: "dashboard",
+    keywords: ["keshri nagar share", "our share", "60 percent", "60%", "processing share", "virtual earnings", "ksn earnings", "kitna milega", "hamara hissa", "settlement", "payout", "keshri nagar hisaab", "delivery 10 per kg", "10 rupees kg delivery"],
+    answer: "For each paid Keshri Nagar order: ₹10 per kg (the bag weight entered at weigh-in) goes to the delivery partner, then Phulwari gets 60% of the rest and HQ 40%. Example: a ₹100 bill for 1 kg → ₹10 delivery, ₹54 Phulwari, ₹36 HQ. Your Dashboard shows a Processing for Keshri Nagar card: this month's orders and kg, your share, what HQ still owes you, and what's waiting for the customer to pay. HQ pays it out and records the bank reference.",
+  },
+  {
     item: "Check a customer's plan balance", go: "subscriptions",
     keywords: ["plan balance", "kg left", "kitna kg bacha", "kg bacha", "plan remaining", "subscription balance", "plan khatam", "plan expiry", "plan kab khatam"],
     answer: "Type the customer's phone on Point of Sale: their plan and the kilos left show under their name. The Subscriptions page lists every plan with what's used and when it expires.",

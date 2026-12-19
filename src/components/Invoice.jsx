@@ -70,6 +70,12 @@ function printDoc({ head = "", body = "", title = "Print" }) {
 }
 
 /* Build & print the per-garment sticker tags in a standalone document. */
+// Orders booked through a virtual outlet get a loud strip on every tag so
+// the clothes go in their own bin, e.g. "VIRTUAL · KSN".
+const virtualStrip = (order) => order?.booked_outlet_id
+  ? `VIRTUAL · ${String(order.order_label || "").split("-")[0] || (order.booked_via || "").toUpperCase()}`
+  : "";
+
 function printTags({ order, customer, units, size }) {
   if (!units.length) { alert("No items to tag."); return; }
   const total = units.length;
@@ -83,6 +89,7 @@ function printTags({ order, customer, units, size }) {
 
   const tagHtml = units.map((u, i) => `
     <div class="tag">
+      ${virtualStrip(order) ? `<div style="background:#000;color:#fff;font-weight:900;text-align:center;letter-spacing:.12em;padding:3px 0;margin-bottom:4px;font-size:${thermal ? 18 : 12}px">${esc(virtualStrip(order))}</div>` : ""}
       <div class="big">Order #${esc(orderRef(order))}</div>
       <div class="mid">Customer · ${esc(customer?.code || "CL—")}</div>
       <div class="row"><span>In: ${esc(fmtDate(order.created_at))}</span><span>Due: ${esc(fmtDate(order.due_date))}</span></div>
@@ -334,6 +341,11 @@ function InvoiceBody({ order, items, loading, prevAmount, paidNow, balance, acti
       </div>
 
       <h2 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, textAlign: "center", margin: "6px 0 16px" }}>Invoice #{orderRef(order)}</h2>
+      {order.booked_outlet_id && (
+        <p style={{ textAlign: "center", fontSize: 12.5, fontWeight: 700, color: "#6A44C2", margin: "-10px 0 14px" }}>
+          {STORE.name} · {(order.booked_via || "").replace(/^Patna\s*-\s*/i, "")} (pickup &amp; delivery) · Pay Whites &amp; Brights directly
+        </p>
+      )}
 
       <div style={{ borderTop: `1px solid ${C.border}`, borderBottom: `1px solid ${C.border}`, padding: "10px 0", marginBottom: 12, fontSize: 13, lineHeight: 1.7 }}>
         <div><b>Invoice Date:</b> {fmtDateTime(order.created_at)}</div>
@@ -509,6 +521,11 @@ function TagsBody({ order, units, customer, loading, size = "thermal" }) {
             gap: thermal ? 6 : 4,
             width: thermal ? "min(100%, 320px)" : "auto",
           }}>
+          {virtualStrip(order) && (
+            <div style={{ background: "#000", color: "#fff", fontWeight: 900, textAlign: "center", letterSpacing: ".12em", padding: "3px 0", marginBottom: 4, fontSize: thermal ? 18 : 12 }}>
+              {virtualStrip(order)}
+            </div>
+          )}
           <div style={{ fontWeight: 800, fontSize: thermal ? 22 : 14, lineHeight: 1.1 }}>
             Order #{orderRef(order)}
           </div>

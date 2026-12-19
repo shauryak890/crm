@@ -2,11 +2,11 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Printer, FileText, Pencil, CalendarClock, History, X, MessageCircle, Wallet, Phone, Trash2, Camera } from "lucide-react";
 import { C, KANBAN, APP_LIFECYCLE, APP_LIFECYCLE_LABEL, PAYMENT_METHODS, DELAY_REASONS, STORE, inr, balanceDue, collected, orderRef, isValidPhone, localIsoDate,
   isCancelled, isDelivered, fmtDate, fmtDay, waLink } from "../theme";
-import { PageHead, Btn, Badge, DataTable, Modal, td, iconBtn, field, fieldLabel, printPage } from "../components/ui";
+import { PageHead, Btn, Badge, DataTable, Modal, td, iconBtn, field, fieldLabel, printPage, BookedBadge } from "../components/ui";
 import { PeriodStepper, usePeriod, FilterChips, Drawer, KV, SectionTitle, usePersistentState, SkeletonBlock } from "../components/kit";
 import { inPeriod, periodLabel, currentPeriod, toDate } from "../lib/period";
 import * as api from "../lib/api";
-import { duplicateOf } from "../lib/billing";
+import { duplicateOf, hqCollects, bookedName } from "../lib/billing";
 
 const fmt = (s) => fmtDate(s);
 const fmtDateTime = (s) => s ? new Date(s).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -15,11 +15,13 @@ const fmtDateTime = (s) => s ? new Date(s).toLocaleString("en-GB", { day: "2-dig
 // the chips for the selected period so problems are visible up front.
 const CHIPS = [
   { key: "all", label: "All", test: () => true },
-  { key: "unpaid", label: "Unpaid", tone: "danger", test: (o) => !isCancelled(o) && o.payment_status === "Unpaid" && Number(o.total) > 0 },
-  { key: "partial", label: "Partial", tone: "warn", test: (o) => !isCancelled(o) && o.payment_status === "Partial" },
+  { key: "unpaid", label: "Unpaid", tone: "danger", test: (o) => !isCancelled(o) && !o.booked_outlet_id && o.payment_status === "Unpaid" && Number(o.total) > 0 },
+  { key: "partial", label: "Partial", tone: "warn", test: (o) => !isCancelled(o) && !o.booked_outlet_id && o.payment_status === "Partial" },
   { key: "overdue", label: "Overdue", tone: "danger", test: (o) => !isCancelled(o) && !isDelivered(o) && o.due_date && o.due_date < localIsoDate() },
   { key: "open", label: "Not delivered", test: (o) => !isCancelled(o) && !isDelivered(o) },
   { key: "app", label: "App orders", test: (o) => o.channel === "app" },
+  // Booked online through a virtual outlet (Keshri Nagar): washed here, paid to HQ.
+  { key: "virtual", label: "Keshri Nagar", test: (o) => !!o.booked_outlet_id },
   { key: "cancelled", label: "Cancelled", test: (o) => isCancelled(o) },
 ];
 
@@ -56,7 +58,9 @@ export default function Sales({
   const outletName = (id) => outlets.find((x) => x.id === id)?.name?.replace(/^Patna\s*-\s*/i, "") || "—";
 
   const totals = (list) => {
-    const live = list.filter((o) => !isCancelled(o));
+    // Orders booked through a virtual outlet are paid to HQ — listed here
+    // so staff can find them, but not counted as this outlet's money.
+    const live = list.filter((o) => !isCancelled(o) && !o.booked_outlet_id);
     return {
       billed: live.reduce((a, o) => a + Number(o.total || 0), 0),
       collected: live.reduce((a, o) => a + collected(o), 0),
@@ -131,6 +135,7 @@ export default function Sales({
             style={{ opacity: isCancelled(o) ? 0.55 : 1 }}>
             <td style={{ ...td, fontWeight: 800, color: C.navy, whiteSpace: "nowrap" }}>
               #{orderRef(o)}
+              {o.booked_outlet_id && <span style={{ marginLeft: 6, verticalAlign: "middle" }}><BookedBadge order={o} small /></span>}
               {o.edited_at && (
                 <span title={editTitle(o)} className="inline-flex items-center gap-1"
                   style={{ marginLeft: 6, fontSize: 9.5, fontWeight: 700, color: C.amber, background: C.amberLt, padding: "2px 6px", borderRadius: 99, verticalAlign: "middle" }}>
@@ -201,7 +206,7 @@ export default function Sales({
       )}
 
       {payOrder && (
-        <CollectPaymentModal order={orders.find((x) => x.id === payOrder.id) || payOrder} isAdmin={isAdmin}
+        <CollectPaymentModal order={orders.find((x) => x.id === payOrder.id) || payOrder} isAdmin={isAdmin} isSuperAdmin={isSuperAdmin}
           onClose={() => setPayOrder(null)}
           onCollect={async (payload) => { const ok = await onCollectPayment(payload); if (ok) setPayOrder(null); }}
           onReset={async () => { const ok = await onResetPayment(payOrder); if (ok) setPayOrder(null); }} />
@@ -645,7 +650,32 @@ function QuickItem({ onClose, onSave }) {
 // Replaces the old one-click Paid/Unpaid badge toggle, which flipped an
 // order to fully Paid on a stray click and wiped any recorded advance
 // when clicked back. Undo is admin-only and asks first.
-export function CollectPaymentModal({ order, isAdmin, onClose, onCollect, onReset }) {
+export function CollectPaymentModal({ order, isAdmin, isSuperAdmin = false, onClose, onCollect, onReset }) {
+  // Booked through a virtual outlet: the customer pays Whites & Brights HQ.
+  // Outlet staff see where the money stands but can't record or reset it
+  // (the database refuses it too).
+  if (hqCollects(order) && !isSuperAdmin) return <HqCollectsNotice order={order} onClose={onClose} />;
+  return <CollectPaymentForm order={order} isAdmin={isAdmin} onClose={onClose} onCollect={onCollect} onReset={onReset} />;
+}
+
+function HqCollectsNotice({ order, onClose }) {
+  const due = balanceDue(order);
+  return (
+    <Modal title={`Payment · #${orderRef(order)}`} sub={order.customer_name} onClose={onClose} width={420}>
+      <div style={{ background: "#F1ECFB", borderRadius: 12, padding: "12px 14px", fontSize: 13, color: "#3E2A78", lineHeight: 1.5 }}>
+        <b>Booked through {bookedName(order)}.</b> The customer pays Whites &amp; Brights HQ directly. Don't take cash or UPI for this order at the outlet.
+      </div>
+      <div style={{ background: C.bg, borderRadius: 12, padding: "10px 14px", marginTop: 12, fontSize: 13 }}>
+        <div className="flex items-center justify-between" style={{ padding: "4px 0" }}><span style={{ color: C.textMute }}>Order total</span><b style={{ color: C.navy }}>{inr(order.total)}</b></div>
+        <div className="flex items-center justify-between" style={{ padding: "4px 0" }}><span style={{ color: C.textMute }}>Payment</span>
+          <b style={{ color: due > 0 ? C.amber : C.green }}>{due > 0 ? `${inr(due)} due to HQ` : "Paid to HQ"}</b></div>
+      </div>
+      <div className="flex justify-end" style={{ marginTop: 18 }}><Btn variant="outline" small onClick={onClose}>Close</Btn></div>
+    </Modal>
+  );
+}
+
+function CollectPaymentForm({ order, isAdmin, onClose, onCollect, onReset }) {
   const already = collected(order);
   const due = balanceDue(order);
   const [amount, setAmount] = useState(String(due || ""));

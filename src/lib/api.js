@@ -1162,3 +1162,42 @@ export async function staffCancelAppOrder(orderId, reason, byName) {
   if (!data?.success) throw new Error(data?.error || "Could not cancel the order.");
   return data;
 }
+
+/* ------------------------------------------------------------------ */
+/*  Virtual outlet settlements (HQ pays the processing outlet and the  */
+/*  delivery partner for orders booked through e.g. Keshri Nagar)      */
+/* ------------------------------------------------------------------ */
+export async function fetchSettlements() {
+  const { data, error } = await supabase
+    .from("settlements")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) {
+    // Table not created yet (keshri_nagar_virtual_outlet.sql not run).
+    if (/settlements/i.test(error.message || "") && /(does not exist|schema cache|not find)/i.test(error.message || "")) return [];
+    throw error;
+  }
+  return data || [];
+}
+
+// Records one payout and stamps it on the orders it covers, so they are
+// never paid twice. party: 'processor' (outlet) | 'delivery' (partner).
+export async function createSettlement({ bookedOutletId, processingOutletId, party, from, to, amount, utr, note, orderIds }) {
+  const { data, error } = await supabase
+    .from("settlements")
+    .insert({
+      booked_outlet_id: bookedOutletId,
+      processing_outlet_id: processingOutletId,
+      party, period_from: from, period_to: to,
+      order_count: orderIds.length, amount, utr: utr || null, note: note || null,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  const col = party === "processor" ? "processor_settlement_id" : "delivery_settlement_id";
+  for (let i = 0; i < orderIds.length; i += 200) {
+    const { error: e2 } = await supabase.from("orders").update({ [col]: data.id }).in("id", orderIds.slice(i, i + 200)).is(col, null);
+    if (e2) throw new Error(`Payout saved, but marking its orders failed: ${e2.message}. Don't record it again — ask for help.`);
+  }
+  return data;
+}

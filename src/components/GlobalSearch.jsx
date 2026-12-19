@@ -82,6 +82,7 @@ export default function GlobalSearch({ orders, customers, onOpenOrder, onOpenCus
               {r.kind === "order" ? (
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
                   <b style={{ color: C.navy }}>#{orderRef(r.item)}</b> · {r.item.customer_name}
+                  {r.item.booked_via && <span style={{ color: "#6A44C2", fontWeight: 700, fontSize: 11.5 }}> · {r.item.booked_via.replace(/^Patna\s*-\s*/i, "")}</span>}
                   <span style={{ color: C.textFaint, fontSize: 11.5 }}> · {fmtDate(r.item.created_at)}</span>
                 </span>
               ) : (

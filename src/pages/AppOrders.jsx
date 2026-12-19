@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback } from "react";
 import { Smartphone, Bike, MapPin, Phone, RefreshCw, UserPlus, Clock, XCircle, AlertTriangle } from "lucide-react";
 import { missedAppPickup, appOrderOpen } from "../lib/leads";
 import { C, DISPLAY, inr, orderRef } from "../theme";
-import { Card, PageHead, Badge, Btn, IconCircle, Modal, field, fieldLabel } from "../components/ui";
+import { Card, PageHead, Badge, Btn, IconCircle, Modal, field, fieldLabel, BookedBadge } from "../components/ui";
+import { isBooked, bookedName } from "../lib/billing";
 import * as api from "../lib/api";
 
 // Human labels for the app-order lifecycle states (lowercase in the DB).
@@ -203,6 +204,10 @@ function WeighModal({ order, onClose, onWeighed, toast }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
+  // Booked through a virtual outlet: the delivery partner is paid per kg of
+  // the whole bag, so staff record the bag weight (defaults to the kg items).
+  const booked = isBooked(order);
+  const [bagKg, setBagKg] = useState(order.delivery_kg != null ? String(order.delivery_kg) : "");
 
   useEffect(() => {
     api.fetchItemsForOrder(order.id)
@@ -222,6 +227,7 @@ function WeighModal({ order, onClose, onWeighed, toast }) {
   }, [order.id]);
 
   const kgItems = items.filter((it) => it.unit === "kg");
+  const kgTotal = kgItems.reduce((a, it) => a + (Number(weights[it.id]) || 0), 0);
   const pieceItems = items.filter((it) => it.unit !== "kg");
 
   const preview = kgItems.reduce((sum, it) => {
@@ -241,10 +247,16 @@ function WeighModal({ order, onClose, onWeighed, toast }) {
         return;
       }
     }
+    const bag = bagKg === "" ? Math.round(kgTotal * 100) / 100 : Number(bagKg);
+    if (booked && (!Number.isFinite(bag) || bag <= 0)) {
+      setErr("Enter the bag weight for delivery (kg).");
+      return;
+    }
     setSaving(true);
     try {
       const payload = kgItems.map((it) => ({ id: it.id, weight_kg: Number(weights[it.id]) }));
       await api.applyActualWeights(order.id, payload);
+      if (booked) await api.updateOrderFields(order.id, { delivery_kg: bag });
       // Advance to at_outlet now that it's weighed + priced.
       await api.updateOrderStatus(order.id, "at_outlet");
       toast && toast(`#${orderRef(order)} weighed — customer notified of the updated total`);
@@ -295,6 +307,21 @@ function WeighModal({ order, onClose, onWeighed, toast }) {
               </div>
             </div>
           ))}
+
+          {booked && (
+            <div style={{ marginBottom: 14, background: "#F1ECFB", borderRadius: 10, padding: "10px 12px" }}>
+              <label style={fieldLabel}>
+                Bag weight for delivery · {bookedName(order)} order
+                <span style={{ color: C.textFaint, fontWeight: 500 }}>{"  "}· partner is paid per kg</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <input style={{ ...field, maxWidth: 140 }} type="number" min="0" step="0.1" value={bagKg}
+                  onChange={(e) => setBagKg(e.target.value)} placeholder={kgTotal > 0 ? String(Math.round(kgTotal * 100) / 100) : "Bag kg"} />
+                <span style={{ fontSize: 13, color: C.textMute }}>kg</span>
+              </div>
+              <p style={{ fontSize: 11.5, color: C.textMute, marginTop: 6 }}>Leave blank to use the weighed laundry ({Math.round(kgTotal * 100) / 100} kg). Weigh the whole bag if it has dry-clean pieces.</p>
+            </div>
+          )}
 
           {pieceItems.length > 0 && (
             <div style={{ marginTop: 6, marginBottom: 8 }}>
@@ -381,6 +408,7 @@ function OrderRow({ o, assignedTypes, onAssign, onStatus, onCancel }) {
           <div>
             <div className="flex items-center gap-2">
               <span style={{ fontWeight: 700, color: C.navy, fontSize: 14.5 }}>#{orderRef(o)}</span>
+              <BookedBadge order={o} />
               <Badge tone={STATE_TONE[o.order_status] || "muted"}>{STATE_LABEL[o.order_status] || o.order_status}</Badge>
               {missed && <Badge tone="danger"><AlertTriangle size={11} /> Pickup missed</Badge>}
             </div>

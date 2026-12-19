@@ -93,3 +93,55 @@ export function newBillRef() {
   try { if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID(); } catch { /* fall through */ }
   return `b-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
+
+/* ── Virtual outlets (e.g. Keshri Nagar) ──────────────────────────────
+   An order booked through a virtual outlet lives at the processing outlet
+   (Phulwari) so its staff can wash and deliver it, but it carries
+   booked_outlet_id / booked_via. The customer pays Whites & Brights HQ,
+   and the money is split per order:
+     delivery  = delivery_kg × delivery rate (₹10/kg) → delivery partner
+     remainder = bill after discounts − delivery
+     processor = remainder × share % (60)              → Phulwari
+     hq        = the rest (40 %)                         → HQ            */
+export const isBooked = (o) => !!o?.booked_outlet_id;
+export const bookedName = (o) => (o?.booked_via || "").replace(/^Patna\s*-\s*/i, "").trim() || "Virtual outlet";
+// HQ collects the money on every booked order (all virtual outlets today).
+export const hqCollects = (o) => isBooked(o);
+
+// Weight the delivery partner is paid on: what staff entered at weigh-in,
+// else the weighed kg items on the order.
+export function deliveryKgOf(o, items = []) {
+  const set = Number(o?.delivery_kg);
+  if (Number.isFinite(set) && set > 0) return set;
+  return (items || [])
+    .filter((it) => it.order_id === o?.id && String(it.unit) === "kg")
+    .reduce((a, it) => a + (Number(it.weight_kg) || 0), 0);
+}
+
+const r2 = (n) => Math.round(n * 100) / 100;
+export function virtualSplit(o, items = []) {
+  const bill = Math.max(0, Number(o?.total) || 0);
+  const kg = deliveryKgOf(o, items);
+  const rate = Number(o?.delivery_rate_per_kg ?? 10) || 0;
+  const pct = Number(o?.processor_share_pct ?? 60) || 0;
+  const delivery = r2(Math.min(bill, kg * rate));
+  const remainder = Math.max(0, bill - delivery);
+  const processor = r2(remainder * pct / 100);
+  return { bill, kg, rate, pct, delivery, processor, hq: r2(remainder - processor) };
+}
+
+// One row per booked order for settlements: its split plus where it stands.
+export function settlementRows(orders = [], items = []) {
+  return (orders || [])
+    .filter((o) => isBooked(o) && !cancelled(o))
+    .map((o) => {
+      const s = virtualSplit(o, items);
+      const paid = String(o.payment_status) === "Paid";
+      return {
+        order: o, ...s, paid,
+        delivered: String(o.order_status || "").toLowerCase() === "delivered",
+        processorSettled: !!o.processor_settlement_id,
+        deliverySettled: !!o.delivery_settlement_id,
+      };
+    });
+}

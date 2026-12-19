@@ -20,11 +20,16 @@ export function isToday(iso) {
    Money out:
      • expenses — on spent_on
      • supply orders HQ has delivered (status 'received') — their total */
-export function revenueEvents(orders = [], subscriptions = []) {
+//   Orders booked through a virtual outlet (Keshri Nagar) are paid to HQ,
+//   not to the outlet that washes them. An outlet's own figures leave them
+//   out; HQ passes { includeBooked: true } and they count under the
+//   virtual outlet they were booked through.
+export function revenueEvents(orders = [], subscriptions = [], { includeBooked = false } = {}) {
   const out = [];
   for (const o of orders) {
+    if (o.booked_outlet_id && !includeBooked) continue;
     const amount = collected(o);
-    if (amount > 0) out.push({ date: revenueDate(o), amount, method: o.payment_method || "—", outlet_id: o.outlet_id, kind: "order" });
+    if (amount > 0) out.push({ date: revenueDate(o), amount, method: o.payment_method || "—", outlet_id: o.booked_outlet_id || o.outlet_id, kind: "order" });
   }
   for (const s of subscriptions) {
     if (s.status === "cancelled") continue;

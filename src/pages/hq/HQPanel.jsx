@@ -24,7 +24,9 @@ function AlertsPanel({ outlets, orders, supplyOrders, leads = [] }) {
   const name = (id) => outlets.find((o) => o.id === id)?.name?.replace(/^Patna\s*-\s*/i, "") || "—";
   const alerts = [];
   outlets.filter((o) => o.active !== false).forEach((out) => {
-    const mine = orders.filter((o) => o.outlet_id === out.id && !isCancelled(o));
+    // Orders booked through a virtual outlet alert under that outlet (e.g.
+    // "Keshri Nagar: 2 app orders waiting"), not under the plant washing them.
+    const mine = orders.filter((o) => (o.booked_outlet_id || o.outlet_id) === out.id && !isCancelled(o));
     const overdue = mine.filter((o) => !isDelivered(o) && o.delivery_status !== "Cancelled" && o.due_date && o.due_date < today);
     const oldDue = mine.filter((o) => balanceDue(o) > 0 && String(o.created_at).slice(0, 10) < monthAgo);
     const appWaiting = mine.filter((o) => o.channel === "app" && o.order_status === "pending_pickup");
@@ -36,7 +38,7 @@ function AlertsPanel({ outlets, orders, supplyOrders, leads = [] }) {
     if (missed.length) alerts.push({ tone: C.red, text: `${name(out.id)}: ${missed.length} app order${missed.length === 1 ? "" : "s"} with a missed pickup (call the customer, or cancel)` });
     const slow = leads.filter((l) => l.outlet_id === out.id && l.status === "new" && waitingMinutes(l) >= 60);
     if (slow.length) alerts.push({ tone: C.red, text: `${name(out.id)}: ${slow.length} lead${slow.length === 1 ? "" : "s"} waiting over an hour for a first call` });
-    if (!billedToday && new Date().getHours() >= 13) alerts.push({ tone: C.amber, text: `${name(out.id)}: no orders billed yet today` });
+    if (!billedToday && out.kind !== "virtual" && new Date().getHours() >= 13) alerts.push({ tone: C.amber, text: `${name(out.id)}: no orders billed yet today` });
   });
   supplyOrders.filter((s) => s.status === "requested").forEach((s) => {
     const days = Math.floor((Date.now() - new Date(s.created_at).getTime()) / 86400000);
@@ -111,6 +113,7 @@ function OutletCompare({ rows, period, onOpen }) {
 import HQOffers from "./HQOffers";
 import HQAssistant from "./HQAssistant";
 import HQLeads from "./HQLeads";
+import { SettlementsPanel } from "../../components/VirtualOutlet";
 import { needsAction, waitingMinutes, missedAppPickup } from "../../lib/leads";
 import { Tag, Sparkles, Megaphone } from "lucide-react";
 
@@ -225,7 +228,7 @@ export default function HQPanel({ profile, onExit }) {
   // Roll up everything per outlet.
   // Money in / out for the chosen period — same rules as the store
   // Dashboard and Reports (payments by pay date, plan sales, supplies).
-  const revenue = useMemo(() => revenueEvents(orders, subscriptions).filter((e) => inPeriod(e.date, period)), [orders, subscriptions, period]);
+  const revenue = useMemo(() => revenueEvents(orders, subscriptions, { includeBooked: true }).filter((e) => inPeriod(e.date, period)), [orders, subscriptions, period]);
   const costs = useMemo(() => costEvents(expenses, supplyOrders).filter((e) => inPeriod(e.date, period)), [expenses, supplyOrders, period]);
 
   const byOutlet = useMemo(() => {
@@ -236,7 +239,7 @@ export default function HQPanel({ profile, onExit }) {
     }));
     const bucket = (id) => map.get(id);
     orders.forEach((o) => {
-      const b = bucket(o.outlet_id); if (!b || isCancelled(o)) return;
+      const b = bucket(o.booked_outlet_id || o.outlet_id); if (!b || isCancelled(o)) return;
       if (isToday(o.created_at)) b.todayOrders += 1;
       if (!inPeriod(o.created_at, period)) return;
       b.sales += Number(o.total || 0);
@@ -347,7 +350,7 @@ export default function HQPanel({ profile, onExit }) {
   /* ---- Drill-down into one outlet ---- */
   if (selected) {
     const b = byOutlet.find((x) => x.outlet.id === selected.id);
-    const outletOrders = orders.filter((o) => o.outlet_id === selected.id);
+    const outletOrders = orders.filter((o) => (o.booked_outlet_id || o.outlet_id) === selected.id);
     const outletOrderIds = new Set(outletOrders.map((o) => o.id));
     const liveIds = new Set(outletOrders.filter((o) => !isCancelled(o)).map((o) => o.id));
     const outletItems = orderItems.filter((i) => outletOrderIds.has(i.order_id) && liveIds.has(i.order_id));
@@ -355,7 +358,7 @@ export default function HQPanel({ profile, onExit }) {
     const outletRevenue = revenue.filter((e) => e.outlet_id === selected.id);
 
     // Trend always shows the last 6 months, independent of the period filter.
-    const trend = monthlyTrend(revenueEvents(outletOrders, subscriptions.filter((s) => s.outlet_id === selected.id)));
+    const trend = monthlyTrend(revenueEvents(outletOrders, subscriptions.filter((s) => s.outlet_id === selected.id), { includeBooked: true }));
     const split = paymentSplit(outletRevenue);
     const services = topServices(outletItems);
     const expensesTotal = b?.expenses || 0;
@@ -683,6 +686,8 @@ export default function HQPanel({ profile, onExit }) {
       <AlertsPanel outlets={outlets} orders={orders} supplyOrders={supplyOrders} leads={leads} />
 
       <OutletCompare rows={byOutlet} period={period} onOpen={setSelected} />
+
+      <SettlementsPanel orders={orders} orderItems={orderItems} outlets={outlets} toast={toast} onChanged={load} />
 
       {/* Per-outlet sales chart */}
       <Card style={{ marginBottom: 20 }}>

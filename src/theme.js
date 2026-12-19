@@ -156,6 +156,10 @@ export const collected = (o) => {
 // nothing — they're void, not outstanding.
 export const balanceDue = (o) =>
   String(o.order_status || "").toLowerCase() === "cancelled" ? 0 : Math.max(0, Number(o.total || 0) - collected(o));
+// What THIS outlet should still collect on an order. Orders booked through
+// a virtual outlet (Keshri Nagar) are paid to HQ, so the outlet never
+// chases that money.
+export const outletDue = (o) => (o?.booked_outlet_id ? 0 : balanceDue(o));
 
 // The order number staff and customers see: the per-outlet label
 // ("RKP-883"), so each outlet's register runs without gaps. Falls back to

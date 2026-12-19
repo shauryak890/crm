@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState, useEffect } from "react";
 import { ScanLine, Shirt, Smartphone, LayoutGrid, List, EyeOff, Eye, Maximize2, X, CheckSquare, Square } from "lucide-react";
 import { C, DISPLAY, KANBAN, APP_LIFECYCLE, APP_LIFECYCLE_LABEL, orderRef, findOrdersByRef, isCancelled, isDelivered, localIsoDate, fmtDay, fmtDate } from "../theme";
-import { Card, PageHead, Badge, Btn } from "../components/ui";
+import { Card, PageHead, Badge, Btn, BookedBadge } from "../components/ui";
 import { Segmented, usePersistentState } from "../components/kit";
 
 const isLate = (o) => o.due_date && o.due_date < localIsoDate();
@@ -220,6 +220,7 @@ function ListView({ orders, selected, toggleSel, onStatus, onOpenInvoice }) {
                     <button onClick={() => onOpenInvoice && onOpenInvoice(o)} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", fontWeight: 700, color: C.navy }}>#{orderRef(o)}</button>
                     <span style={{ color: C.text }}> · {o.customer_name}</span>
                     {o.channel === "app" && <span style={{ marginLeft: 6 }}><Badge tone="info">App</Badge></span>}
+                    {o.booked_outlet_id && <span style={{ marginLeft: 6 }}><BookedBadge order={o} small /></span>}
                   </td>
                   <td style={{ padding: "10px 14px", fontSize: 12.5, color: C.textMute }}>{fmtDate(o.created_at)}</td>
                   <td style={{ padding: "10px 14px", fontSize: 12.5, fontWeight: 600, color: isLate(o) ? C.red : C.textMute }}>{fmtDay(o.due_date)}{isLate(o) ? " · late" : ""}</td>
@@ -282,6 +283,7 @@ function Board({ cols, colLabel, options, optionLabel, orders, onStatus, selecte
                           <span style={{ fontWeight: 700, color: C.navy, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{o.customer_name}</span>
                         </button>
                         <Badge tone="info">#{orderRef(o)}</Badge>
+                        <BookedBadge order={o} small />
                       </div>
                       <div className="flex items-center gap-2" style={{ marginBottom: 8, color: C.textMute, fontSize: 11.5 }}>
                         <Shirt size={13} /> {fmtDay(o.created_at)}{o.pieces != null ? ` · ${o.pieces} pcs` : ""}

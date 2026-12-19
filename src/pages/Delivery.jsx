@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Package, Printer, MapPin, Phone, Calendar, CheckCircle2, Wallet, MessageCircle, Send, FileText } from "lucide-react";
-import { C, DISPLAY, STORE, orderRef, inr, balanceDue, isCancelled, isDelivered, localIsoDate, fmtDay, waLink } from "../theme";
-import { Card, PageHead, Btn, Badge, Modal, printPage } from "../components/ui";
+import { C, DISPLAY, STORE, orderRef, inr, balanceDue, outletDue, isCancelled, isDelivered, localIsoDate, fmtDay, waLink } from "../theme";
+import { Card, PageHead, Btn, Badge, Modal, printPage, BookedBadge } from "../components/ui";
 import { PeriodStepper, Segmented } from "../components/kit";
 import { periodLabel } from "../lib/period";
 import { CollectPaymentModal } from "./Sales";
@@ -11,7 +11,7 @@ const daysLate = (due, today) => Math.round((new Date(today + "T00:00:00") - new
 // WhatsApp templates. "ready" for orders waiting at the counter / going
 // out today; "late" apologises for an overdue one; both add the amount due.
 function message(kind, o) {
-  const due = balanceDue(o);
+  const due = outletDue(o);
   const lines = [`*${STORE.name}*`, `Dear ${o.customer_name},`, ``];
   if (kind === "late") lines.push(`Your order *#${orderRef(o)}* is ready and waiting for you — sorry for keeping you waiting.`);
   else if (o.fulfilment === "delivery") lines.push(`Your order *#${orderRef(o)}* will be delivered today.`);
@@ -25,7 +25,7 @@ function Col({ title, items, empty, today, outletName, onDeliver, onCollect, onI
     <Card pad={false}>
       <div className="flex items-center justify-between" style={{ padding: "18px 20px", borderBottom: `1px solid ${C.borderSoft}` }}>
         <h3 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 16, color: C.navy }}>{title} <span style={{ color: C.textMute, fontWeight: 600, fontSize: 13 }}>· {items.length}</span></h3>
-        {items.length > 0 && <span style={{ fontSize: 12, color: C.textMute }}>{inr(items.reduce((a, o) => a + balanceDue(o), 0))} to collect</span>}
+        {items.length > 0 && <span style={{ fontSize: 12, color: C.textMute }}>{inr(items.reduce((a, o) => a + outletDue(o), 0))} to collect</span>}
       </div>
       <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12, minHeight: 220 }}>
         {items.length === 0 ? (
@@ -34,7 +34,7 @@ function Col({ title, items, empty, today, outletName, onDeliver, onCollect, onI
             <span style={{ fontSize: 13 }}>{empty}</span>
           </div>
         ) : items.map((o) => {
-          const due = balanceDue(o);
+          const due = outletDue(o);
           const late = o.due_date && o.due_date < today ? daysLate(o.due_date, today) : 0;
           const wa = waLink(o.phone, message(msgKind(o), o));
           return (
@@ -44,6 +44,7 @@ function Col({ title, items, empty, today, outletName, onDeliver, onCollect, onI
                 <div className="flex items-center gap-1">
                   {outletName && <Badge tone="muted">{outletName(o.outlet_id)}</Badge>}
                   <button onClick={() => onInvoice(o)} title="Invoice / tags" style={{ border: "none", background: "none", padding: 0, cursor: "pointer" }}><Badge tone="info">#{orderRef(o)}</Badge></button>
+                  <BookedBadge order={o} small />
                 </div>
               </div>
               <div className="flex items-center gap-3 flex-wrap" style={{ fontSize: 12, color: C.textMute }}>
@@ -146,7 +147,7 @@ export default function Delivery({ orders, onStatus, onCollectPayment, onResetPa
     : open.filter((o) => o.due_date === day.anchor)).slice().sort(byDue);
   const pickups = list.filter((o) => o.fulfilment !== "delivery");
   const deliveries = list.filter((o) => o.fulfilment === "delivery");
-  const toCollect = list.reduce((a, o) => a + balanceDue(o), 0);
+  const toCollect = list.reduce((a, o) => a + outletDue(o), 0);
   const outletName = isSuperAdmin
     ? (id) => outlets.find((x) => x.id === id)?.name?.replace(/^Patna\s*-\s*/i, "") || "—"
     : null;
@@ -193,7 +194,7 @@ export default function Delivery({ orders, onStatus, onCollectPayment, onResetPa
       {notifying && <NotifyAll list={list} kind={msgKind} onClose={() => setNotifying(false)} />}
 
       {payOrder && (
-        <CollectPaymentModal order={orders.find((x) => x.id === payOrder.id) || payOrder} isAdmin={isAdmin}
+        <CollectPaymentModal order={orders.find((x) => x.id === payOrder.id) || payOrder} isAdmin={isAdmin} isSuperAdmin={isSuperAdmin}
           onClose={() => setPayOrder(null)}
           onCollect={async (payload) => { const ok = await onCollectPayment(payload); if (ok) setPayOrder(null); }}
           onReset={async () => { const ok = await onResetPayment(payOrder); if (ok) setPayOrder(null); }} />

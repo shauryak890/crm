@@ -527,7 +527,11 @@ ${inr(balanceDue(o))} is still unpaid on this order.` : ""))) {
   // activation notice with the real purchased/expiry dates.
   const onSellSubscription = async (customer, plan) => {
     // File the plan under the customer's own outlet (super_admin path).
-    const outletId = isSuperAdmin ? (customer.outlet_id || billingOutletId) : null;
+    let outletId = isSuperAdmin ? (customer.outlet_id || billingOutletId) : null;
+    // Customers of a virtual outlet are kept at the outlet that washes the
+    // order (the database files the order there too).
+    const vo = outlets.find((x) => x.id === outletId);
+    if (vo?.kind === "virtual" && vo.processing_outlet_id) outletId = vo.processing_outlet_id;
     if (isSuperAdmin && !outletId) { toast("Pick the outlet this order belongs to first.", "error"); return null; }
     try {
       // Close out a plan that's really finished (past expiry, or fully

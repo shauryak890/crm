@@ -345,10 +345,13 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
   // catalogue. Regular staff already get just their own via RLS.
   const outletProducts = useMemo(() => {
     if (isSuperAdmin && billingOutletId) {
-      return products.filter((p) => p.outlet_id === billingOutletId);
+      // A virtual outlet (Keshri Nagar) sells its processing outlet's price list.
+      const chosen = outlets.find((o) => o.id === billingOutletId);
+      const catalogueId = chosen?.kind === "virtual" && chosen.processing_outlet_id ? chosen.processing_outlet_id : billingOutletId;
+      return products.filter((p) => p.outlet_id === catalogueId);
     }
     return products;
-  }, [products, isSuperAdmin, billingOutletId]);
+  }, [products, isSuperAdmin, billingOutletId, outlets]);
 
   const categories = useMemo(() => {
     const set = new Set(outletProducts.map((p) => p.category || "General"));
@@ -591,6 +594,12 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
       // For a super-admin the row's outlet_id can't come from the DB
       // default (they have no home outlet), so stamp the chosen outlet.
       const outletStamp = isSuperAdmin && billingOutletId ? { outlet_id: billingOutletId } : {};
+      // Booking for a virtual outlet: the order is stamped with it (the
+      // database files it at the processing outlet), but the customer record
+      // lives at the processing outlet so its staff can see who it is.
+      const chosenOutlet = outlets.find((o) => o.id === billingOutletId);
+      const customerStamp = chosenOutlet?.kind === "virtual" && chosenOutlet.processing_outlet_id
+        ? { outlet_id: chosenOutlet.processing_outlet_id } : outletStamp;
 
       // Match by phone, otherwise create a new customer so their history
       // accumulates across visits.
@@ -604,7 +613,7 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
           address: address.trim(),
           ...(occasionValue(newBday) ? { birthday: occasionValue(newBday) } : {}),
           ...(occasionValue(newAnniv) ? { anniversary: occasionValue(newAnniv) } : {}),
-          ...outletStamp,
+          ...customerStamp,
         });
       }
 

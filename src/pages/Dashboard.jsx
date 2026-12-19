@@ -7,8 +7,9 @@ import { needsAction as leadNeedsAction } from "../lib/leads";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, AreaChart, Area,
 } from "recharts";
-import { C, inr, balanceDue, orderRef, isCancelled } from "../theme";
+import { C, inr, balanceDue, outletDue, orderRef, isCancelled } from "../theme";
 import { Card, Btn, Badge, IconCircle, Trend, printPage } from "../components/ui";
+import { ProcessingEarningsCard } from "../components/VirtualOutlet";
 import { Segmented, usePersistentState, SkeletonBlock } from "../components/kit";
 import { currentPeriod } from "../lib/period";
 import { AlertTriangle, Truck, Smartphone, PackagePlus, BadgePercent, CheckCircle2, Clock, Cake } from "lucide-react";
@@ -44,9 +45,9 @@ function periodStats(orders, revenue, costs, period) {
   // still owed. Cancelled orders are void and count for nothing.
   let curCount = 0, prevCount = 0, curWorth = 0, curOutstanding = 0;
   orders.forEach((o) => {
-    if (isCancelled(o)) return;
+    if (isCancelled(o) || o.booked_outlet_id) return;   // booked orders are HQ's sales
     const d = new Date(o.created_at);
-    if (match(d, now)) { curCount++; curWorth += Number(o.total || 0); curOutstanding += balanceDue(o); }
+    if (match(d, now)) { curCount++; curWorth += Number(o.total || 0); curOutstanding += outletDue(o); }
     if (match(d, lastYear)) prevCount++;
   });
   const delta = prev > 0 ? ((cur - prev) / prev) * 100 : null;
@@ -100,9 +101,9 @@ export default function Dashboard({ orders, expenses = [], subscriptions = [], s
   const costs = useMemo(() => costEvents(expenses, supplyOrders), [expenses, supplyOrders]);
   const year = useMemo(() => buildYearData(revenue, costs), [revenue, costs]);
   const spark = useMemo(() => sparkData(revenue), [revenue]);
-  const todayOrders = orders.filter((o) => isToday(o.created_at) && !isCancelled(o));
+  const todayOrders = orders.filter((o) => isToday(o.created_at) && !isCancelled(o) && !o.booked_outlet_id);
   const todayCollected = sumEvents(revenue, (d) => inSameDay(d, new Date()));
-  const unpaidTotal = orders.reduce((a, o) => a + balanceDue(o), 0);
+  const unpaidTotal = orders.reduce((a, o) => a + outletDue(o), 0);
 
   const stats = useMemo(() => periodStats(orders, revenue, costs, period), [orders, revenue, costs, period]);
   const pt = useMemo(() => paymentTotals(revenue.filter((e) => MATCH[period](new Date(e.date), new Date()))), [revenue, period]);
@@ -161,6 +162,8 @@ export default function Dashboard({ orders, expenses = [], subscriptions = [], s
       {mode === "counter" ? (
         <CounterView orders={orders} revenue={revenue} go={go} />
       ) : (<>
+      {/* Orders booked through a virtual outlet that this outlet washes */}
+      {!isSuperAdmin && <ProcessingEarningsCard orders={orders} />}
       {/* ───── Year-on-year comparison for the chosen period ───── */}
       <Card pad={false} hover style={{ marginBottom: 18, overflow: "hidden" }}>
         <div className="flex items-stretch flex-wrap">
@@ -223,7 +226,7 @@ export default function Dashboard({ orders, expenses = [], subscriptions = [], s
           tone="amber" icon={TrendingUp}
           label="Outstanding"
           value={inr(unpaidTotal)}
-          sub={`${orders.filter(o => balanceDue(o) > 0).length} invoices with a balance · all time`}
+          sub={`${orders.filter(o => outletDue(o) > 0).length} invoices with a balance · all time`}
         />
         <StatCard
           tone="green" icon={UsersIcon}
@@ -419,12 +422,12 @@ function Attention({ orders, customers = [], subscriptions, supplyOrders, leads 
   const open = orders.filter((o) => !isDelivered(o) && !isCancelled(o) && o.delivery_status !== "Cancelled");
   const dueToday = open.filter((o) => o.due_date === today);
   const overdue = open.filter((o) => o.due_date && o.due_date < today);
-  const unpaid = orders.filter((o) => balanceDue(o) > 0);
+  const unpaid = orders.filter((o) => outletDue(o) > 0);
   const appWaiting = orders.filter((o) => o.channel === "app" && o.order_status === "pending_pickup");
   const supply = supplyOrders.filter((s) => (isSuperAdmin ? s.status === "requested" : s.status === "dispatched"));
   const in7 = localIsoDate(7);
   const expiring = subscriptions.filter((s) => s.status === "active" && String(s.expires_at).slice(0, 10) >= today && String(s.expires_at).slice(0, 10) <= in7);
-  const sumDue = (l) => l.reduce((a, o) => a + balanceDue(o), 0);
+  const sumDue = (l) => l.reduce((a, o) => a + outletDue(o), 0);
   // Birthdays / anniversaries coming up whose wish hasn't gone out yet.
   const toWish = customers.flatMap((c) => upcomingOccasions(c).filter((o) => !wishedThisYear(c, o)));
   const bdays = toWish.filter((o) => o.kind === "birthday").length;
@@ -471,7 +474,8 @@ function Attention({ orders, customers = [], subscriptions, supplyOrders, leads 
 /* ── Counter view — just today's work, for the person at the desk ── */
 function CounterView({ orders, revenue, go }) {
   const today = localIsoDate();
-  const billedToday = orders.filter((o) => isToday(o.created_at) && !isCancelled(o));
+  // Orders booked through a virtual outlet are HQ's sales, not this counter's.
+  const billedToday = orders.filter((o) => isToday(o.created_at) && !isCancelled(o) && !o.booked_outlet_id);
   const collectedToday = revenue.filter((e) => isToday(e.date)).reduce((a, e) => a + e.amount, 0);
   const pieces = billedToday.reduce((a, o) => a + (Number(o.pieces) || 0), 0);
   const handover = orders.filter((o) => o.due_date === today && !isDelivered(o) && !isCancelled(o) && o.delivery_status !== "Cancelled");
@@ -485,7 +489,7 @@ function CounterView({ orders, revenue, go }) {
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", marginBottom: 18 }}>
         {tile("Billed today", billedToday.length, `${inr(billedToday.reduce((a, o) => a + Number(o.total || 0), 0))} · ${pieces} pieces in`)}
         {tile("Collected today", inr(collectedToday), "cash, UPI, card & plan sales")}
-        {tile("To hand over today", handover.length, `${inr(handover.reduce((a, o) => a + balanceDue(o), 0))} still to collect`)}
+        {tile("To hand over today", handover.length, `${inr(handover.reduce((a, o) => a + outletDue(o), 0))} still to collect`)}
       </div>
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
         <Card pad={false}>
@@ -497,7 +501,7 @@ function CounterView({ orders, revenue, go }) {
             : handover.slice(0, 8).map((o) => (
               <div key={o.id} className="flex items-center justify-between" style={{ padding: "11px 20px", borderTop: `1px solid ${C.borderSoft}`, fontSize: 13 }}>
                 <span><b style={{ color: C.navy }}>#{orderRef(o)}</b> · {o.customer_name}</span>
-                <span style={{ fontWeight: 700, color: balanceDue(o) ? C.red : C.green }}>{balanceDue(o) ? inr(balanceDue(o)) : "Paid"}</span>
+                <span style={{ fontWeight: 700, color: outletDue(o) ? C.red : C.green }}>{outletDue(o) ? inr(outletDue(o)) : "Paid"}</span>
               </div>
             ))}
         </Card>

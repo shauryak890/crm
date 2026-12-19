@@ -9,6 +9,22 @@ export function Logo({ size = 38 }) {
   return <img src={wnbMark} width={size} height={size} alt="Whites & Brights" style={{ display: "block", objectFit: "contain" }} />;
 }
 
+// Marks an order booked through a virtual outlet (e.g. Keshri Nagar): it is
+// washed here, but the customer pays Whites & Brights HQ. Violet so it never
+// reads like a status badge.
+export function BookedBadge({ order, small = false }) {
+  if (!order?.booked_outlet_id) return null;
+  const name = (order.booked_via || "").replace(/^Patna\s*-\s*/i, "").trim() || "Virtual outlet";
+  return (
+    <span title={`Booked through ${name} — washed here, paid to Whites & Brights HQ`}
+      className="inline-flex items-center rounded-full"
+      style={{ background: "#F1ECFB", color: "#6A44C2", fontSize: small ? 10.5 : 11.5, fontWeight: 800,
+        padding: small ? "2px 8px" : "4px 10px", letterSpacing: ".01em", whiteSpace: "nowrap" }}>
+      {name}
+    </span>
+  );
+}
+
 export function Badge({ tone = "muted", children }) {
   const map = {
     success: { bg: C.greenLt, fg: C.green },

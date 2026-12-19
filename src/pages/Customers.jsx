@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Plus, MessageCircle, ShoppingCart, Phone, Wallet, Cake, Pencil, Send } from "lucide-react";
-import { C, STORE, inr, orderRef, balanceDue, collected, normPhone, isValidPhone, isCancelled, fmtDate, fmtDay, localIsoDate, waLink } from "../theme";
+import { C, STORE, inr, orderRef, balanceDue, outletDue, collected, normPhone, isValidPhone, isCancelled, fmtDate, fmtDay, localIsoDate, waLink } from "../theme";
 import { PageHead, Btn, Badge, DataTable, Modal, td, field, fieldLabel } from "../components/ui";
 import { FilterChips, Drawer, KV, SectionTitle, usePersistentState, DayMonthInput, occasionValue } from "../components/kit";
 import { OCCASIONS, upcomingOccasions, occasionInfo, wishMessage, wishedThisYear, fmtOccasion } from "../lib/occasions";
@@ -180,7 +180,7 @@ export default function Customers({ customers, orders, subscriptions = [], loadi
       )}
 
       {payOrder && (
-        <CollectPaymentModal order={orders.find((x) => x.id === payOrder.id) || payOrder} isAdmin={isAdmin}
+        <CollectPaymentModal order={orders.find((x) => x.id === payOrder.id) || payOrder} isAdmin={isAdmin} isSuperAdmin={isSuperAdmin}
           onClose={() => setPayOrder(null)}
           onCollect={async (payload) => { const ok = await onCollectPayment(payload); if (ok) setPayOrder(null); }}
           onReset={async () => { const ok = await onResetPayment(payOrder); if (ok) setPayOrder(null); }} />
@@ -232,7 +232,7 @@ function CustomerDrawer({ c, outletName, onClose, onOpenInvoice, onCollect, onNe
     if (ok) setEditDates(false);
   };
   const occs = ["birthday", "anniversary"].map((k) => occasionInfo(k, c[k])).filter(Boolean);
-  const owing = c.orders.filter((o) => balanceDue(o) > 0);
+  const owing = c.orders.filter((o) => outletDue(o) > 0);
   const inactive = c.lastAt && c.lastAt < localIsoDate(-INACTIVE_DAYS);
   const reminder = c.rest > 0 ? waLink(c.phone, [
     `*${STORE.name}*`, `Dear ${c.first_name},`, ``,
