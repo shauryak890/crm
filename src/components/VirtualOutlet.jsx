@@ -37,7 +37,7 @@ export function ProcessingEarningsCard({ orders = [] }) {
         <div>
           <h3 style={{ fontWeight: 700, fontSize: 15, color: C.navy }}>Processing for {names.join(", ") || "virtual outlets"}</h3>
           <p style={{ color: C.textMute, fontSize: 12.5, marginTop: 2 }}>
-            Orders customers booked online and you washed. They pay HQ; you get {rows[0]?.pct ?? 60}% after the ₹{rows[0]?.rate ?? 10}/kg delivery.
+            Orders customers booked online and you washed. They pay HQ; you get {rows[0]?.pct ?? 60}% of each bill.
           </p>
         </div>
       </div>
@@ -106,7 +106,7 @@ export function SettlementsPanel({ orders = [], orderItems = [], outlets = [], t
         <div>
           <h3 style={{ fontWeight: 700, fontSize: 15, color: C.navy }}>Virtual outlet settlements</h3>
           <p style={{ color: C.textMute, fontSize: 12.5, marginTop: 2 }}>
-            Per order: ₹{v?.delivery_rate_per_kg ?? 10}/kg to the delivery partner, then {v?.processor_share_pct ?? 60}% to {processor?.name?.replace(/^Patna\s*-\s*/i, "") || "the outlet"} and the rest to HQ.
+            Per order: {v?.processor_share_pct ?? 60}% of the bill to {processor?.name?.replace(/^Patna\s*-\s*/i, "") || "the outlet"}; HQ keeps the rest and pays the delivery partner ₹{v?.delivery_rate_per_kg ?? 10}/kg out of it.
           </p>
         </div>
         <div className="flex items-center gap-2" style={{ flexWrap: "wrap" }}>
@@ -126,7 +126,7 @@ export function SettlementsPanel({ orders = [], orderItems = [], outlets = [], t
         {stat(Landmark, "Collected from customers", inr(sum(paid, "bill")), `${paid.length} paid · ${inr(sum(unpaid, "bill"))} still due`)}
         {stat(Truck, "Delivery partner", inr(sum(rows, "delivery")), `${kgFmt(sum(rows, "kg"))} · ${inr(sum(delDue, "delivery"))} to pay`, C.amber)}
         {stat(Building2, `${processor?.name?.replace(/^Patna\s*-\s*/i, "") || "Outlet"} share`, inr(sum(paid, "processor")), `${inr(sum(procDue, "processor"))} to pay`, C.green)}
-        {stat(Landmark, "HQ share", inr(sum(paid, "hq")), "on paid orders", C.navy)}
+        {stat(Landmark, "HQ share", inr(sum(paid, "hq")), "on paid orders, after delivery", sum(paid, "hq") < 0 ? C.red : C.navy)}
       </div>
 
       {noKg.length > 0 && (

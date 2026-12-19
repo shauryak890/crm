@@ -96,7 +96,7 @@ export const BUILTIN_RULES = [
   {
     item: "Phulwari's share of Keshri Nagar orders", go: "dashboard",
     keywords: ["keshri nagar share", "our share", "60 percent", "60%", "processing share", "virtual earnings", "ksn earnings", "kitna milega", "hamara hissa", "settlement", "payout", "keshri nagar hisaab", "delivery 10 per kg", "10 rupees kg delivery"],
-    answer: "For each paid Keshri Nagar order: ₹10 per kg (the bag weight entered at weigh-in) goes to the delivery partner, then Phulwari gets 60% of the rest and HQ 40%. Example: a ₹100 bill for 1 kg → ₹10 delivery, ₹54 Phulwari, ₹36 HQ. Your Dashboard shows a Processing for Keshri Nagar card: this month's orders and kg, your share, what HQ still owes you, and what's waiting for the customer to pay. HQ pays it out and records the bank reference.",
+    answer: "For each paid Keshri Nagar order Phulwari gets 60% of the bill (after discounts). HQ keeps the other 40% and pays the delivery partner ₹10 per kg (the bag weight entered at weigh-in) out of it. Example: a ₹100 bill for 1 kg → ₹60 Phulwari, ₹10 delivery, ₹30 HQ. Your Dashboard shows a Processing for Keshri Nagar card: this month's orders and kg, your share, what HQ still owes you, and what's waiting for the customer to pay. HQ pays it out and records the bank reference.",
   },
   {
     item: "Check a customer's plan balance", go: "subscriptions",

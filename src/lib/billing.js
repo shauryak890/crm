@@ -99,10 +99,12 @@ export function newBillRef() {
    (Phulwari) so its staff can wash and deliver it, but it carries
    booked_outlet_id / booked_via. The customer pays Whites & Brights HQ,
    and the money is split per order:
-     delivery  = delivery_kg × delivery rate (₹10/kg) → delivery partner
-     remainder = bill after discounts − delivery
-     processor = remainder × share % (60)              → Phulwari
-     hq        = the rest (40 %)                         → HQ            */
+     processor = bill after discounts × share % (60) → Phulwari
+     delivery  = delivery_kg × delivery rate (₹10/kg) → delivery partner,
+                 paid out of HQ's 40 %
+     hq        = bill − processor − delivery           → HQ
+   e.g. ₹100 bill, 1 kg → ₹60 Phulwari, ₹10 delivery, ₹30 HQ (decided 20 Dec
+   2026). HQ's part can go below zero on a very light-priced heavy bag. */
 export const isBooked = (o) => !!o?.booked_outlet_id;
 export const bookedName = (o) => (o?.booked_via || "").replace(/^Patna\s*-\s*/i, "").trim() || "Virtual outlet";
 // HQ collects the money on every booked order (all virtual outlets today).
@@ -124,10 +126,9 @@ export function virtualSplit(o, items = []) {
   const kg = deliveryKgOf(o, items);
   const rate = Number(o?.delivery_rate_per_kg ?? 10) || 0;
   const pct = Number(o?.processor_share_pct ?? 60) || 0;
-  const delivery = r2(Math.min(bill, kg * rate));
-  const remainder = Math.max(0, bill - delivery);
-  const processor = r2(remainder * pct / 100);
-  return { bill, kg, rate, pct, delivery, processor, hq: r2(remainder - processor) };
+  const processor = r2(bill * pct / 100);
+  const delivery = r2(kg * rate);
+  return { bill, kg, rate, pct, delivery, processor, hq: r2(bill - processor - delivery) };
 }
 
 // One row per booked order for settlements: its split plus where it stands.
