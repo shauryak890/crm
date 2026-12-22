@@ -1191,3 +1191,49 @@ export async function recordRoyaltyPayment({ outletId, month, profit, amount, ut
   }
   return data;
 }
+
+// An outlet admin pays a month's royalty online. Asks the razorpay-royalty
+// server function for a Razorpay Order, then opens Razorpay Checkout in the
+// page. Resolves { paid: true, paymentId } when the customer completes it,
+// { paid: false } if they close it. The month is recorded as paid by the
+// razorpay-webhook function (order.paid), not by this page.
+export async function payRoyaltyOnline({ outletId, month, amount, profit, outletName, email }) {
+  const { data, error } = await supabase.functions.invoke("razorpay-royalty", {
+    body: { outlet_id: outletId, month, amount, profit },
+  });
+  if (error) {
+    let msg = error.message;
+    try { const b = await error.context?.json?.(); if (b?.error) msg = b.error; } catch { /* keep msg */ }
+    throw new Error(msg || "Could not start the payment.");
+  }
+  if (!data?.success) throw new Error(data?.error || "Could not start the payment.");
+  // Demo mode: no real Razorpay; the page shows a pretend checkout.
+  if (data.demo) return { demo: true, amount: data.amount };
+
+  await loadScript("https://checkout.razorpay.com/v1/checkout.js");
+  return new Promise((resolve, reject) => {
+    const rzp = new window.Razorpay({
+      key: data.key_id,
+      order_id: data.order_id,
+      amount: Math.round(data.amount * 100),
+      currency: "INR",
+      name: "Whites & Brights",
+      description: `Royalty · ${outletName || data.outlet_name} · ${month}`,
+      prefill: email ? { email } : undefined,
+      theme: { color: "#163A52" },
+      handler: (resp) => resolve({ paid: true, paymentId: resp.razorpay_payment_id }),
+      modal: { ondismiss: () => resolve({ paid: false }) },
+    });
+    rzp.on("payment.failed", (r) => reject(new Error(r?.error?.description || "Payment failed.")));
+    rzp.open();
+  });
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`) && window.Razorpay) return resolve();
+    const s = document.createElement("script");
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error("Could not load Razorpay. Check the internet connection."));
+    document.body.appendChild(s);
+  });
+}

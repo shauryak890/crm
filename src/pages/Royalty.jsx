@@ -24,6 +24,8 @@ export default function Royalty({ profile, isSuperAdmin, outlets = [], orders = 
   const outlet = outlets.find((o) => o.id === outletId);
   const [payments, setPayments] = useState([]);
   const [payFor, setPayFor] = useState(null);
+  const [paying, setPaying] = useState("");     // month being paid online
+  const [demoPay, setDemoPay] = useState(null); // demo mode: pretend Razorpay checkout
 
   const load = () => api.fetchRoyaltyPayments().then(setPayments).catch((e) => toast && toast("Could not load royalty payments: " + e.message, "error"));
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -35,6 +37,33 @@ export default function Royalty({ profile, isSuperAdmin, outlets = [], orders = 
     [state, outletId, terms.start, terms.pct, orders, subscriptions, expenses, supplyOrders] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const paidMap = new Map(payments.filter((p) => p.outlet_id === outletId).map((p) => [String(p.month).slice(0, 7), p]));
+
+  // Outlet admin pays a month online (Razorpay Checkout). The month is
+  // recorded by the server when Razorpay confirms, so wait for it here.
+  const payOnline = async (row) => {
+    setPaying(row.month);
+    try {
+      const r = await api.payRoyaltyOnline({ outletId, month: row.month, amount: row.royalty, profit: row.profit, outletName: shortName(outlet) });
+      if (r.demo) { setDemoPay(row); return; }
+      if (!r.paid) { setPaying(""); return; }
+      toast && toast("Payment received — confirming with Razorpay…");
+      for (let i = 0; i < 15; i++) {
+        const list = await api.fetchRoyaltyPayments().catch(() => null);
+        if (list) {
+          setPayments(list);
+          if (list.some((p) => p.outlet_id === outletId && String(p.month).slice(0, 7) === row.month)) {
+            toast && toast(`${monthLabel(row.month)} royalty paid. Thank you!`);
+            setPaying(""); return;
+          }
+        }
+        await new Promise((res) => setTimeout(res, 2000));
+      }
+      toast && toast("Paid. It can take a minute to show here; refresh shortly.");
+    } catch (e) {
+      toast && toast(e.message || "Payment didn't go through.", "error");
+    }
+    setPaying("");
+  };
 
   return (
     <div>
@@ -57,7 +86,20 @@ export default function Royalty({ profile, isSuperAdmin, outlets = [], orders = 
       ) : state === "soon" ? (
         <NotStarted outlet={outlet} terms={terms} daysLeft={daysLeft} variant="soon" />
       ) : (
-        <Active outlet={outlet} terms={terms} months={months} paidMap={paidMap} isSuperAdmin={isSuperAdmin} onPay={setPayFor} />
+        <Active outlet={outlet} terms={terms} months={months} paidMap={paidMap} isSuperAdmin={isSuperAdmin} onPay={setPayFor}
+          onPayOnline={payOnline} paying={paying} />
+      )}
+
+      {demoPay && (
+        <DemoCheckout outlet={outlet} row={demoPay}
+          onClose={() => { setDemoPay(null); setPaying(""); }}
+          onPaid={async (method) => {
+            await api.recordRoyaltyPayment({ outletId, month: demoPay.month, profit: demoPay.profit, amount: demoPay.royalty,
+              utr: `pay_DEMO${Date.now().toString(36).toUpperCase()}`, note: `Paid online (Razorpay ${method}) · demo` });
+            await load();
+            toast && toast(`${monthLabel(demoPay.month)} royalty paid. Thank you! (demo)`);
+            setDemoPay(null); setPaying("");
+          }} />
       )}
 
       {payFor && (
@@ -108,7 +150,7 @@ function NotStarted({ outlet, terms, daysLeft, variant }) {
   );
 }
 
-function Active({ outlet, terms, months, paidMap, isSuperAdmin, onPay }) {
+function Active({ outlet, terms, months, paidMap, isSuperAdmin, onPay, onPayOnline, paying }) {
   const current = months.find((r) => r.current);
   const past = months.filter((r) => !r.current);
   const due = past.filter((r) => r.royalty > 0 && !paidMap.has(r.month));
@@ -133,6 +175,7 @@ function Active({ outlet, terms, months, paidMap, isSuperAdmin, onPay }) {
         <h3 style={{ fontWeight: 700, fontSize: 15, color: C.navy, marginBottom: 4 }}>Month by month · {shortName(outlet)}</h3>
         <p style={{ color: C.textMute, fontSize: 12.5, marginBottom: 12 }}>
           Profit = collected − expenses &amp; supplies. Royalty = {terms.pct}% of profit; a loss month owes nothing.
+          {!isSuperAdmin && " Pay each month online once it's over (UPI, card or net banking); it's marked paid by itself."}
         </p>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
@@ -155,13 +198,18 @@ function Active({ outlet, terms, months, paidMap, isSuperAdmin, onPay }) {
                     <td style={{ padding: "8px 10px", fontWeight: 800, color: C.navy }}>{inr(paid ? paid.amount : r.royalty)}</td>
                     <td style={{ padding: "8px 10px" }}>
                       {r.current ? <Badge tone="info">Month running</Badge>
-                        : paid ? <span title={paid.utr ? `UTR ${paid.utr}` : ""}><Badge tone="success">Paid {fmtDate(paid.created_at)}</Badge></span>
+                        : paid ? <span title={[paid.note, paid.utr ? `Ref ${paid.utr}` : ""].filter(Boolean).join(" · ")}><Badge tone="success">Paid {fmtDate(paid.created_at)}</Badge></span>
                         : r.royalty > 0 ? <Badge tone="warn">Due</Badge>
                         : <Badge tone="muted">Nothing owed</Badge>}
                     </td>
                     <td style={{ padding: "8px 10px", textAlign: "right" }}>
                       {isSuperAdmin && !r.current && !paid && r.royalty > 0 && (
                         <Btn variant="success" small onClick={() => onPay(r)}>Mark paid</Btn>
+                      )}
+                      {!isSuperAdmin && !r.current && !paid && r.royalty > 0 && (
+                        <Btn variant="success" small onClick={() => onPayOnline(r)} disabled={!!paying}>
+                          {paying === r.month ? "Paying…" : `Pay ${inr(r.royalty)} online`}
+                        </Btn>
                       )}
                     </td>
                   </tr>
@@ -225,6 +273,35 @@ function PayModal({ outlet, row, onClose, onSaved, toast }) {
         <Btn variant="outline" small onClick={onClose}>Cancel</Btn>
         <Btn variant="success" small onClick={save} disabled={busy}>Mark paid</Btn>
       </div>
+    </Modal>
+  );
+}
+
+// Demo mode only: looks like Razorpay's checkout so the flow can be shown
+// without real money. The live CRM opens Razorpay's own window instead.
+function DemoCheckout({ outlet, row, onClose, onPaid }) {
+  const [method, setMethod] = useState("upi");
+  const [busy, setBusy] = useState(false);
+  const opt = (k, label, sub) => (
+    <button onClick={() => setMethod(k)} style={{ width: "100%", textAlign: "left", border: `1.5px solid ${method === k ? "#3395FF" : C.border}`,
+      background: method === k ? "#F3F8FF" : "#fff", borderRadius: 10, padding: "10px 12px", marginBottom: 8, cursor: "pointer" }}>
+      <b style={{ fontSize: 13.5, color: C.text }}>{label}</b><span style={{ display: "block", fontSize: 11.5, color: C.textMute }}>{sub}</span>
+    </button>
+  );
+  return (
+    <Modal title="Razorpay Checkout (demo)" sub={`Whites & Brights · Royalty · ${shortName(outlet)} · ${monthLabel(row.month)}`} onClose={onClose} width={400}>
+      <div style={{ background: "#0B1F33", color: "#fff", borderRadius: 12, padding: "14px 16px", marginBottom: 14 }}>
+        <p style={{ fontSize: 12, opacity: .75 }}>Amount to pay</p>
+        <p style={{ fontSize: 28, fontWeight: 800 }}>{inr(row.royalty)}</p>
+        <p style={{ fontSize: 11.5, opacity: .75 }}>6% of {money(row.profit)} profit</p>
+      </div>
+      {opt("upi", "UPI", "GPay, PhonePe, Paytm or any UPI app")}
+      {opt("card", "Card", "Debit or credit card")}
+      {opt("netbanking", "Netbanking", "All major banks")}
+      <p style={{ fontSize: 11.5, color: C.red, fontWeight: 700, margin: "6px 0 12px" }}>DEMO: no money moves. The live CRM opens Razorpay's real window.</p>
+      <Btn variant="success" onClick={async () => { setBusy(true); await new Promise((r) => setTimeout(r, 900)); await onPaid(method); }} disabled={busy}>
+        {busy ? "Processing…" : `Pay ${inr(row.royalty)}`}
+      </Btn>
     </Modal>
   );
 }
