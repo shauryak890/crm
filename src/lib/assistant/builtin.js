@@ -84,6 +84,11 @@ export const BUILTIN_RULES = [
     answer: "The CRM now stops a bill being saved twice: Pay & Bill locks as soon as you press it, and if the internet drops and you press again, it finishes the same bill instead of making a new one. If the same phone and amount was billed in the last 15 minutes, it asks before billing again: say No unless the customer really brought a second lot. Found a duplicate anyway? Ask your admin to delete the extra one in Sales.",
   },
   {
+    item: "Royalty to HQ", go: "royalty",
+    keywords: ["royalty", "royalti", "royalty kitna", "royalty kab", "royalty kab se", "6 percent", "6%", "profit share", "hq ko kitna", "monthly royalty", "royalty due", "royalty paid", "royalty locked", "royalty coming soon"],
+    answer: "Royalty is 6% of each month's profit, paid to Whites & Brights HQ after the month ends. Profit = money collected that month (bills + plan sales) minus expenses and supplies, the same as Net in Reports; a loss month owes nothing. It starts for Phulwari Sharif from January 2027 and for RK Puram from June 2027. Until then the Royalty page shows locked or coming soon. Admins can see it under Insights → Royalty; HQ marks each month paid.",
+  },
+  {
     item: "Check a customer's plan balance", go: "subscriptions",
     keywords: ["plan balance", "kg left", "kitna kg bacha", "kg bacha", "plan remaining", "subscription balance", "plan khatam", "plan expiry", "plan kab khatam"],
     answer: "Type the customer's phone on Point of Sale: their plan and the kilos left show under their name. The Subscriptions page lists every plan with what's used and when it expires.",

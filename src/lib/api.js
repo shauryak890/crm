@@ -1162,3 +1162,32 @@ export async function staffCancelAppOrder(orderId, reason, byName) {
   if (!data?.success) throw new Error(data?.error || "Could not cancel the order.");
   return data;
 }
+
+/* ------------------------------------------------------------------ */
+/*  Royalty payments (outlet → HQ, 6 % of monthly profit)              */
+/* ------------------------------------------------------------------ */
+const royaltyTableMissing = (e) => /royalty_payments/i.test(e?.message || "") && /(does not exist|schema cache|not find)/i.test(e?.message || "");
+
+export async function fetchRoyaltyPayments() {
+  const { data, error } = await supabase.from("royalty_payments").select("*").order("month", { ascending: false });
+  if (error) {
+    if (royaltyTableMissing(error)) return [];   // supabase/royalty.sql not run yet
+    throw error;
+  }
+  return data || [];
+}
+
+// HQ records that an outlet has paid a month's royalty. month: "YYYY-MM".
+export async function recordRoyaltyPayment({ outletId, month, profit, amount, utr, note }) {
+  const { data, error } = await supabase
+    .from("royalty_payments")
+    .insert({ outlet_id: outletId, month: `${month}-01`, profit, amount, utr: utr || null, note: note || null })
+    .select()
+    .single();
+  if (error) {
+    if (royaltyTableMissing(error)) throw new Error("Run supabase/royalty.sql first — the royalty table doesn't exist yet.");
+    if (error.code === "23505") throw new Error("This month is already marked paid.");
+    throw error;
+  }
+  return data;
+}

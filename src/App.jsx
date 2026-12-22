@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   LayoutDashboard, ShoppingCart, ReceiptText, Truck, Users as UsersIcon, UserCog,
   BarChart3, ClipboardList, Settings as SettingsIcon, Smartphone, MapPin, Search, Bell,
-  Menu, Check, X, LogOut, Tag, Lock, Minimize2, PackagePlus, Wallet, BadgePercent, Sparkles, Megaphone,
+  Menu, Check, X, LogOut, Tag, Lock, Minimize2, PackagePlus, Wallet, BadgePercent, Sparkles, Megaphone, Percent,
 } from "lucide-react";
 
 import { C, DISPLAY, inr, collected, balanceDue, orderRef, localIsoDate, isDelivered, isCancelled, APP_LIFECYCLE_LABEL } from "./theme";
@@ -22,6 +22,7 @@ import Supplies from "./pages/Supplies";
 import Subscriptions from "./pages/Subscriptions";
 import Expenses from "./pages/Expenses";
 import Reports from "./pages/Reports";
+import Royalty from "./pages/Royalty";
 import Users from "./pages/Users";
 import Settings from "./pages/Settings";
 import Catalogue from "./pages/Catalogue";
@@ -52,6 +53,8 @@ const NAV = [
   ]},
   { section: "Insights", items: [
     { id: "reports", label: "Reports", icon: BarChart3 },
+    // Outlet owners (admins) and HQ only: it shows the outlet's profit.
+    { id: "royalty", label: "Royalty", icon: Percent, adminOnly: true },
   ]},
   { section: "App Channel", items: [
     { id: "apporders", label: "App Orders", icon: Smartphone },
@@ -64,7 +67,7 @@ const NAV = [
   ]},
 ];
 
-const ADMIN_VIEWS = new Set(["catalogue", "users"]);
+const ADMIN_VIEWS = new Set(["catalogue", "users", "royalty"]);
 const VIEW_IDS = new Set(NAV.flatMap((g) => g.items.map((i) => i.id)));
 const viewFromPath = () => {
   const p = typeof window !== "undefined" ? window.location.pathname.replace(/^\/+|\/+$/g, "") : "";
@@ -716,6 +719,8 @@ ${inr(balanceDue(o))} is still unpaid on this order.` : ""))) {
             isAdmin={isAdmin} isSuperAdmin={isSuperAdmin} outlets={outlets} />}
           {view === "reports" && <Reports orders={orders} expenses={expenses} customers={customers} orderItems={orderItems} outlets={outlets} isSuperAdmin={isSuperAdmin}
             subscriptions={subscriptions} supplyOrders={supplyOrders} go={go} />}
+          {view === "royalty" && <Royalty profile={profile} isSuperAdmin={isSuperAdmin} outlets={outlets} orders={orders} subscriptions={subscriptions}
+            expenses={expenses} supplyOrders={supplyOrders} toast={toast} />}
           {view === "catalogue" && <Catalogue onRefresh={refresh} toast={toast} isSuperAdmin={isSuperAdmin} outlets={outlets} />}
           {view === "users" && <Users profiles={profiles} loading={loading} onRefresh={refresh} toast={toast} outlets={outlets} isSuperAdmin={isSuperAdmin} currentOutletId={profile?.outlet_id} />}
           {view === "settings" && <Settings profile={profile} session={session} toast={toast} onRefresh={refresh} />}
