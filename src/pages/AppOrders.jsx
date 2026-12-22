@@ -257,6 +257,13 @@ function WeighModal({ order, onClose, onWeighed, toast }) {
       const payload = kgItems.map((it) => ({ id: it.id, weight_kg: Number(weights[it.id]) }));
       await api.applyActualWeights(order.id, payload);
       if (booked) await api.updateOrderFields(order.id, { delivery_kg: bag });
+      // Booked orders are paid to HQ online: send the Razorpay link now that
+      // the amount is final. Best effort — HQ can resend it from Sales.
+      if (booked) {
+        api.createPaymentLink(order.id)
+          .then(() => toast && toast(`Payment link for #${orderRef(order)} texted to the customer`))
+          .catch(() => toast && toast(`#${orderRef(order)}: couldn't send the payment link — HQ can send it from Sales.`));
+      }
       // Advance to at_outlet now that it's weighed + priced.
       await api.updateOrderStatus(order.id, "at_outlet");
       toast && toast(`#${orderRef(order)} weighed — customer notified of the updated total`);

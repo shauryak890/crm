@@ -1201,3 +1201,20 @@ export async function createSettlement({ bookedOutletId, processingOutletId, par
   }
   return data;
 }
+
+/* ------------------------------------------------------------------ */
+/*  Razorpay payment link for an order HQ collects (Keshri Nagar)      */
+/* ------------------------------------------------------------------ */
+// Asks the razorpay-payment-link server function for a link to pay what's
+// due. Razorpay also texts it to the customer. Returns { url, amount, reused }.
+export async function createPaymentLink(orderId) {
+  const { data, error } = await supabase.functions.invoke("razorpay-payment-link", { body: { order_id: orderId } });
+  if (error) {
+    // The function answers errors as JSON { error }; surface that text.
+    let msg = error.message;
+    try { const b = await error.context?.json?.(); if (b?.error) msg = b.error; } catch { /* keep msg */ }
+    throw new Error(msg || "Could not create the payment link.");
+  }
+  if (!data?.success) throw new Error(data?.error || "Could not create the payment link.");
+  return data;
+}

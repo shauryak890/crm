@@ -655,7 +655,46 @@ export function CollectPaymentModal({ order, isAdmin, isSuperAdmin = false, onCl
   // Outlet staff see where the money stands but can't record or reset it
   // (the database refuses it too).
   if (hqCollects(order) && !isSuperAdmin) return <HqCollectsNotice order={order} onClose={onClose} />;
-  return <CollectPaymentForm order={order} isAdmin={isAdmin} onClose={onClose} onCollect={onCollect} onReset={onReset} />;
+  return <CollectPaymentForm order={order} isAdmin={isAdmin} onClose={onClose} onCollect={onCollect} onReset={onReset}
+    extra={hqCollects(order) && balanceDue(order) > 0 && !isCancelled(order) ? <PaymentLinkBox order={order} /> : null} />;
+}
+
+// Razorpay payment link for an order HQ collects. Razorpay texts the link
+// to the customer; staff can also copy it or send it on WhatsApp.
+export function PaymentLinkBox({ order }) {
+  const [link, setLink] = useState(order.payment_link_url && Number(order.payment_link_amount) === balanceDue(order) ? order.payment_link_url : "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const make = async () => {
+    setBusy(true); setMsg("");
+    try {
+      const r = await api.createPaymentLink(order.id);
+      setLink(r.url);
+      setMsg(r.reused ? "This is the link already sent for this amount." : "Link created — Razorpay has also texted it to the customer.");
+    } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const text = `Hi ${order.customer_name || ""}, your Whites & Brights order #${orderRef(order)} is ready to pay: ${inr(balanceDue(order))}. Pay securely here: ${link}`;
+  return (
+    <div style={{ border: `1px solid ${C.border}`, borderRadius: 12, padding: "12px 14px", marginTop: 12 }}>
+      <p style={{ fontWeight: 700, color: C.navy, fontSize: 13 }}>Online payment (Razorpay)</p>
+      {link ? (
+        <>
+          <p style={{ fontSize: 12.5, color: C.tealDark, wordBreak: "break-all", margin: "6px 0 8px" }}>{link}</p>
+          <div className="flex gap-2" style={{ flexWrap: "wrap" }}>
+            <Btn variant="outline" small onClick={() => { navigator.clipboard?.writeText(link); setMsg("Link copied."); }}>Copy link</Btn>
+            {order.phone && <a href={waLink(order.phone, text)} target="_blank" rel="noreferrer"><Btn variant="success" small icon={MessageCircle}>Send on WhatsApp</Btn></a>}
+          </div>
+        </>
+      ) : (
+        <div style={{ marginTop: 8 }}>
+          <Btn variant="success" small onClick={make} disabled={busy}>{busy ? "Creating…" : `Send payment link · ${inr(balanceDue(order))}`}</Btn>
+        </div>
+      )}
+      {msg && <p style={{ fontSize: 12, color: C.textMute, marginTop: 8 }}>{msg}</p>}
+      <p style={{ fontSize: 11.5, color: C.textFaint, marginTop: 6 }}>When the customer pays, the order is marked Paid on its own.</p>
+    </div>
+  );
 }
 
 function HqCollectsNotice({ order, onClose }) {
@@ -670,12 +709,13 @@ function HqCollectsNotice({ order, onClose }) {
         <div className="flex items-center justify-between" style={{ padding: "4px 0" }}><span style={{ color: C.textMute }}>Payment</span>
           <b style={{ color: due > 0 ? C.amber : C.green }}>{due > 0 ? `${inr(due)} due to HQ` : "Paid to HQ"}</b></div>
       </div>
+      {due > 0 && !isCancelled(order) && <PaymentLinkBox order={order} />}
       <div className="flex justify-end" style={{ marginTop: 18 }}><Btn variant="outline" small onClick={onClose}>Close</Btn></div>
     </Modal>
   );
 }
 
-function CollectPaymentForm({ order, isAdmin, onClose, onCollect, onReset }) {
+function CollectPaymentForm({ order, isAdmin, onClose, onCollect, onReset, extra = null }) {
   const already = collected(order);
   const due = balanceDue(order);
   const [amount, setAmount] = useState(String(due || ""));
@@ -727,6 +767,7 @@ function CollectPaymentForm({ order, isAdmin, onClose, onCollect, onReset }) {
       ) : (
         <p style={{ fontSize: 13, color: C.green, fontWeight: 600 }}>Fully paid{order.payment_method ? ` · ${order.payment_method}` : ""}.</p>
       )}
+      {extra}
       {err && <div style={{ background: C.redLt, color: C.red, fontSize: 12.5, fontWeight: 600, padding: "9px 12px", borderRadius: 9, marginTop: 14 }}>{err}</div>}
       <div className="flex items-center justify-between gap-2" style={{ marginTop: 18 }}>
         <div>
