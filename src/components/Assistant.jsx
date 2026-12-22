@@ -7,6 +7,7 @@ import {
 import CameraCapture from "./CameraCapture";
 import { C, inr, fmtDateTime, fmtDate, localIsoDate, collected, balanceDue, isCancelled, isDelivered } from "../theme";
 import * as api from "../lib/api";
+import { royaltySummary } from "../lib/royalty";
 import { useEscape } from "./ui";
 import "./assistant.css";
 import { sendToBill, ASK_EVENT } from "../lib/billBridge";
@@ -29,7 +30,7 @@ const EXAMPLES = [
   "bill kaise banaye?",
 ];
 const PAGE_LABEL = { pos: "Point of Sale", sales: "Sales", delivery: "Delivery List", orderstatus: "Order Status", customers: "Customers", subscriptions: "Subscriptions",
-  expenses: "Expenses", supplies: "Reorder Stock", apporders: "App Orders", settings: "Settings", dashboard: "Dashboard", leads: "Leads & Pickups" };
+  expenses: "Expenses", supplies: "Reorder Stock", apporders: "App Orders", settings: "Settings", dashboard: "Dashboard", leads: "Leads & Pickups", royalty: "Royalty" };
 const isKnowledgeId = (id) => /^[0-9a-f-]{36}$/i.test(String(id || ""));
 const HEAVY_GRADES = ["heavy", "bridal", "designer"];
 const PLAIN_GRADES = ["normal", "single", "small"];
@@ -38,6 +39,7 @@ let msgSeq = 0;
 const mk = (role, data) => ({ id: ++msgSeq, role, ...data });
 
 export default function Assistant({ open, onClose, profile, products = [], orders = [], orderItems = [], outlets = [], leads = [],
+  expenses = [], subscriptions = [], supplyOrders = [],
   isSuperAdmin, billingOutletId, go, toast, onUnreadChange }) {
   const [tab, setTab] = useState("chat");
   const [messages, setMessages] = useState([]);
@@ -153,8 +155,22 @@ export default function Assistant({ open, onClose, profile, products = [], order
     return o ? { name: o.name, address: o.address, phone: o.phone } : null;
   }, [outlets, isSuperAdmin, billingOutletId, profile]);
   const allOutlets = useMemo(() => outlets.map((o) => ({ name: o.name, address: o.address, phone: o.phone })), [outlets]);
-  const ctx = useMemo(() => ({ index, fallback, learned, products: outletProducts, orderItems: datedItems, orders: scopedOrders, leads: scopedLeads, outlet, allOutlets }),
-    [index, fallback, learned, outletProducts, datedItems, scopedOrders, scopedLeads, outlet, allOutlets]);
+  // Royalty: an outlet admin sees only their own outlet, HQ every outlet
+  // (or the one picked in POS), counter staff nothing.
+  const canSeeRoyalty = isSuperAdmin || profile?.role === "admin";
+  const [royaltyPayments, setRoyaltyPayments] = useState([]);
+  useEffect(() => {
+    if (open && canSeeRoyalty) api.fetchRoyaltyPayments().then(setRoyaltyPayments).catch(() => {});
+  }, [open, canSeeRoyalty]);
+  const royalty = useMemo(() => {
+    if (!canSeeRoyalty) return { allowed: false };
+    const visible = outlets.filter((o) => o.kind !== "virtual" && o.active !== false
+      && (isSuperAdmin ? (!billingOutletId || o.id === billingOutletId) : o.id === profile?.outlet_id));
+    const data = { orders, subscriptions, expenses, supplyOrders, payments: royaltyPayments };
+    return { allowed: true, isHQ: !!isSuperAdmin, rows: visible.map((o) => royaltySummary(o, data)) };
+  }, [canSeeRoyalty, outlets, isSuperAdmin, billingOutletId, profile, orders, subscriptions, expenses, supplyOrders, royaltyPayments]);
+  const ctx = useMemo(() => ({ index, fallback, learned, products: outletProducts, orderItems: datedItems, orders: scopedOrders, leads: scopedLeads, outlet, allOutlets, royalty }),
+    [index, fallback, learned, outletProducts, datedItems, scopedOrders, scopedLeads, outlet, allOutlets, royalty]);
   const outletName = useMemo(() => {
     const oid = isSuperAdmin ? billingOutletId : profile?.outlet_id;
     return outlets.find((o) => o.id === oid)?.name?.replace(/^Patna\s*-\s*/i, "") || "";

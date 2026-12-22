@@ -111,8 +111,9 @@ function OutletCompare({ rows, period, onOpen }) {
 import HQOffers from "./HQOffers";
 import HQAssistant from "./HQAssistant";
 import HQLeads from "./HQLeads";
+import Royalty, { RoyaltyOverviewCard } from "../Royalty";
 import { needsAction, waitingMinutes, missedAppPickup } from "../../lib/leads";
-import { Tag, Sparkles, Megaphone } from "lucide-react";
+import { Tag, Sparkles, Megaphone, Percent } from "lucide-react";
 
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const PIE = [C.teal, C.navy, C.tealMid, C.amber, C.green, "#8FA6B4"];
@@ -636,6 +637,20 @@ export default function HQPanel({ profile, onExit }) {
     );
   }
 
+  /* ---- Royalty: every outlet (HQ only) ---- */
+  if (view === "royalty") {
+    return (
+      <Shell profile={profile} onExit={onExit} logout={logout} toast={toastMsg}
+        crumb={<button onClick={() => setView("network")} className="wb-press inline-flex items-center gap-1"
+          style={{ background: "transparent", border: "none", color: C.tealMid, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+          <ArrowLeft size={14} /> Network
+        </button>}>
+        <Card><Royalty profile={profile} isSuperAdmin outlets={outlets} orders={orders} subscriptions={subscriptions}
+          expenses={expenses} supplyOrders={supplyOrders} toast={toast} /></Card>
+      </Shell>
+    );
+  }
+
   /* ---- Brighty: questions from outlets + price list ---- */
   if (view === "assistant") {
     return (
@@ -665,6 +680,7 @@ export default function HQPanel({ profile, onExit }) {
           <Btn variant="ghost" icon={UsersIcon} onClick={() => setView("customers")}>App customers</Btn>
           <Btn variant="ghost" icon={Megaphone} onClick={() => setView("leads")}>Leads{leadsToCall ? ` · ${leadsToCall}` : ""}</Btn>
           <Btn variant="ghost" icon={Tag} onClick={() => setView("offers")}>Offers</Btn>
+          <Btn variant="ghost" icon={Percent} onClick={() => setView("royalty")}>Royalty</Btn>
           <Btn variant="ghost" icon={Sparkles} onClick={() => setView("assistant")}>Brighty{aiOpen ? ` · ${aiOpen}` : ""}</Btn>
           <Btn variant="primary" icon={Plus} onClick={() => { setForm(EMPTY_OUTLET); setFormErr(""); setAddOpen(true); }}>New outlet</Btn>
         </div>
@@ -681,6 +697,9 @@ export default function HQPanel({ profile, onExit }) {
       </div>
 
       <AlertsPanel outlets={outlets} orders={orders} supplyOrders={supplyOrders} leads={leads} />
+
+      <RoyaltyOverviewCard outlets={outlets} orders={orders} subscriptions={subscriptions} expenses={expenses}
+        supplyOrders={supplyOrders} onOpen={() => setView("royalty")} />
 
       <OutletCompare rows={byOutlet} period={period} onOpen={setSelected} />
 

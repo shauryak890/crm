@@ -178,3 +178,44 @@ export function leadsIntent(raw, ctx) {
     go: "leads",
   };
 }
+
+/* ── Royalty (6 % of monthly profit, paid to HQ) ─────────────────────
+   Each person sees only what they're allowed to: an outlet admin their
+   own outlet, HQ every outlet, counter staff none (it shows profit).
+   ctx.royalty = { allowed, isHQ, rows: royaltySummary[] } from Assistant. */
+const RE_ROYALTY = /\b(royalt\w*|royality|roylty)\b/i;
+const RE_ROYALTY_EXPLAIN = /\b(kaise|how|kya hai|what is|matlab|explain|kab se|kab shuru|calculate|formula|rule)\b/i;
+export function royaltyIntent(raw, ctx) {
+  if (!RE_ROYALTY.test(raw) || RE_ROYALTY_EXPLAIN.test(raw)) return null;
+  const r = ctx.royalty;
+  if (!r) return null;
+  if (!r.allowed) {
+    return { type: "stats", kind: "royalty", title: "Royalty", note: "Royalty figures show the outlet's profit, so only the outlet admin and HQ can see them. Ask your admin.", go: null };
+  }
+  const money = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+  const status = (s) =>
+    s.state === "active" ? (s.due > 0 ? `${money(s.due)} due` : "all paid")
+      : s.state === "locked" ? `locked · starts in ${s.daysLeft} day${s.daysLeft === 1 ? "" : "s"}`
+      : s.state === "soon" ? `coming soon · starts ${new Date(`${s.start}T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}`
+      : "no royalty";
+  const rows = r.rows || [];
+  if (rows.length === 1) {
+    const s = rows[0];
+    if (s.state !== "active") {
+      return { type: "stats", kind: "royalty", title: `Royalty · ${s.name}`, go: "royalty",
+        tiles: [{ k: "Status", v: s.state === "locked" ? "Locked" : s.state === "soon" ? "Coming soon" : "—", sub: status(s) },
+                { k: "Rate", v: `${s.pct}%`, sub: "of each month's profit" }],
+        note: s.start ? `Starts ${new Date(`${s.start}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}. Nothing is owed before then.` : null };
+    }
+    return { type: "stats", kind: "royalty", title: `Royalty · ${s.name}`, go: "royalty",
+      tiles: [
+        { k: "This month so far", v: money(s.thisMonth?.royalty || 0), sub: `on ${money(s.thisMonth?.profit || 0)} profit` },
+        { k: "Due to HQ", v: money(s.due), sub: `${s.dueMonths.length} month${s.dueMonths.length === 1 ? "" : "s"} not paid` },
+        { k: "Paid so far", v: money(s.paidTotal), sub: `${s.pct}% of profit` },
+      ],
+      note: s.due > 0 ? (r.isHQ ? "Open Royalty to mark a month paid." : "Open Royalty and press Pay online for each due month.") : null };
+  }
+  return { type: "stats", kind: "royalty", title: "Royalty · all outlets", go: "royalty",
+    tiles: rows.map((s) => ({ k: s.name, v: s.state === "active" ? money(s.due) : s.state === "locked" ? "Locked" : s.state === "soon" ? "Coming soon" : "—", sub: status(s) })),
+    note: rows.some((s) => s.due > 0) ? `${money(rows.reduce((a, s) => a + s.due, 0))} due to HQ in total.` : null };
+}

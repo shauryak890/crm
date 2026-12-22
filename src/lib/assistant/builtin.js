@@ -86,7 +86,7 @@ export const BUILTIN_RULES = [
   {
     item: "Royalty to HQ", go: "royalty",
     keywords: ["royalty", "royalti", "royalty kitna", "royalty kab", "royalty kab se", "6 percent", "6%", "profit share", "hq ko kitna", "monthly royalty", "royalty due", "royalty paid", "royalty locked", "royalty coming soon"],
-    answer: "Royalty is 6% of each month's profit, paid to Whites & Brights HQ after the month ends. Profit = money collected that month (bills + plan sales) minus expenses and supplies, the same as Net in Reports; a loss month owes nothing. It starts for Phulwari Sharif from January 2027 and for RK Puram from June 2027. Until then the Royalty page shows locked or coming soon. Admins can see it under Insights → Royalty; HQ marks each month paid.",
+    answer: "Royalty is 6% of each month's profit, paid to Whites & Brights HQ after the month ends. Profit = money collected that month (bills + plan sales) minus expenses and supplies, the same as Net in Reports; a loss month owes nothing. It starts for Phulwari Sharif from January 2027 and for RK Puram from June 2027. Until then the Royalty page shows locked or coming soon. Outlet admins see only their own outlet under Insights → Royalty and pay each finished month online with Pay online (UPI, card or net banking); it is marked paid by itself. HQ sees every outlet. Ask me 'royalty due' to see your figures.",
   },
   {
     item: "Check a customer's plan balance", go: "subscriptions",

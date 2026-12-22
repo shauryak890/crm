@@ -9,6 +9,7 @@ import {
 } from "recharts";
 import { C, inr, balanceDue, orderRef, isCancelled } from "../theme";
 import { Card, Btn, Badge, IconCircle, Trend, printPage } from "../components/ui";
+import { RoyaltyOverviewCard } from "./Royalty";
 import { Segmented, usePersistentState, SkeletonBlock } from "../components/kit";
 import { currentPeriod } from "../lib/period";
 import { AlertTriangle, Truck, Smartphone, PackagePlus, BadgePercent, CheckCircle2, Clock, Cake } from "lucide-react";
@@ -161,6 +162,9 @@ export default function Dashboard({ orders, expenses = [], subscriptions = [], s
       {mode === "counter" ? (
         <CounterView orders={orders} revenue={revenue} go={go} />
       ) : (<>
+      {/* HQ only: every outlet's royalty. Outlets see their own on the Royalty page. */}
+      {isSuperAdmin && <RoyaltyOverviewCard outlets={dashOutletId ? outlets.filter((o) => o.id === dashOutletId) : outlets} orders={orders} subscriptions={subscriptions} expenses={expenses}
+        supplyOrders={supplyOrders} onOpen={() => go && go("royalty")} />}
       {/* ───── Year-on-year comparison for the chosen period ───── */}
       <Card pad={false} hover style={{ marginBottom: 18, overflow: "hidden" }}>
         <div className="flex items-stretch flex-wrap">

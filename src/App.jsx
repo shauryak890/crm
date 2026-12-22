@@ -734,6 +734,7 @@ ${inr(balanceDue(o))} is still unpaid on this order.` : ""))) {
 
       <Assistant open={assistantOpen} onClose={() => setAssistantOpen(false)} profile={profile}
         products={products} orders={orders} orderItems={orderItems} outlets={outlets} leads={leads}
+        expenses={expenses} subscriptions={subscriptions} supplyOrders={supplyOrders}
         isSuperAdmin={isSuperAdmin} billingOutletId={billingOutletId} go={go} toast={toast}
         onUnreadChange={setAssistantUnread} />
 

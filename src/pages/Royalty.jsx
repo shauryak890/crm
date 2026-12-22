@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Lock, Clock, Percent, CheckCircle2, Landmark } from "lucide-react";
 import { C, inr, fmtDate } from "../theme";
 import { Card, PageHead, Btn, Badge, Modal, IconCircle, field, fieldLabel } from "../components/ui";
-import { royaltyTerms, royaltyState, royaltyMonths, monthLabel } from "../lib/royalty";
+import { royaltyTerms, royaltyState, royaltyMonths, monthLabel, royaltySummary, royaltyStatusLabel } from "../lib/royalty";
 import * as api from "../lib/api";
 
 // Losses read "−₹27,053", not "₹-27,053".
@@ -303,5 +303,46 @@ function DemoCheckout({ outlet, row, onClose, onPaid }) {
         {busy ? "Processing…" : `Pay ${inr(row.royalty)}`}
       </Btn>
     </Modal>
+  );
+}
+
+// Every store's royalty at a glance: for the HQ Command Centre and the
+// super admin's Dashboard. Fetches the payments itself.
+export function RoyaltyOverviewCard({ outlets = [], orders = [], subscriptions = [], expenses = [], supplyOrders = [], onOpen }) {
+  const [payments, setPayments] = useState([]);
+  useEffect(() => { api.fetchRoyaltyPayments().then(setPayments).catch(() => {}); }, []);
+  const stores = outlets.filter((o) => o.kind !== "virtual" && o.active !== false);
+  const rows = stores.map((o) => royaltySummary(o, { orders, subscriptions, expenses, supplyOrders, payments }));
+  if (!rows.some((r) => r.state !== "none")) return null;
+  const due = rows.reduce((a, r) => a + r.due, 0);
+  return (
+    <Card style={{ marginBottom: 20 }}>
+      <div className="flex items-center justify-between gap-2" style={{ flexWrap: "wrap", marginBottom: 12 }}>
+        <div>
+          <h3 style={{ fontWeight: 700, fontSize: 15, color: C.navy }}>Royalty</h3>
+          <p style={{ color: C.textMute, fontSize: 12.5, marginTop: 2 }}>6% of each outlet's monthly profit, paid to HQ.{due > 0 ? ` ${inr(due)} due in total.` : ""}</p>
+        </div>
+        {onOpen && <Btn variant="outline" small onClick={onOpen}>Open Royalty</Btn>}
+      </div>
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+        {rows.map((r) => {
+          const tone = r.state === "active" ? (r.due > 0 ? "warn" : "success") : r.state === "locked" ? "navy" : r.state === "soon" ? "info" : "muted";
+          return (
+            <div key={r.outlet.id} style={{ background: C.paper, border: `1px solid ${C.borderSoft}`, borderRadius: 12, padding: "12px 14px" }}>
+              <p style={{ fontWeight: 700, color: C.navy, fontSize: 14 }}>{r.name}</p>
+              <p style={{ fontSize: 12, color: C.textMute, margin: "2px 0 8px" }}>{r.start ? `${r.pct}% from ${startLabel(r.start)}` : "—"}</p>
+              <Badge tone={tone}>{royaltyStatusLabel(r)}</Badge>
+              {r.state === "active" && (
+                <p style={{ fontSize: 12.5, color: C.textMute, marginTop: 8 }}>
+                  This month so far <b style={{ color: C.navy }}>{inr(r.thisMonth?.royalty || 0)}</b>
+                  {r.due > 0 && <> · due <b style={{ color: C.amber }}>{inr(r.due)}</b></>}
+                  {r.paidTotal > 0 && <> · paid <b style={{ color: C.green }}>{inr(r.paidTotal)}</b></>}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
   );
 }

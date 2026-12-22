@@ -71,3 +71,29 @@ export function royaltyMonths({ outletId, terms, orders = [], subscriptions = []
   }
   return rows.reverse();
 }
+
+// One outlet's royalty at a glance, for HQ cards and Brighty:
+// { outlet, name, pct, start, state, daysLeft, thisMonth, due, dueMonths, paidTotal }
+export function royaltySummary(outlet, { orders = [], subscriptions = [], expenses = [], supplyOrders = [], payments = [] } = {}, now = new Date()) {
+  const terms = royaltyTerms(outlet);
+  const { state, daysLeft } = royaltyState(terms, now);
+  const name = (outlet?.name || "").replace(/^Patna\s*-\s*/i, "") || "Outlet";
+  const base = { outlet, name, pct: terms.pct, start: terms.start, state, daysLeft, thisMonth: null, due: 0, dueMonths: [], paidTotal: 0 };
+  const mine = payments.filter((p) => p.outlet_id === outlet?.id);
+  base.paidTotal = mine.reduce((a, p) => a + Number(p.amount || 0), 0);
+  if (state !== "active") return base;
+  const rows = royaltyMonths({ outletId: outlet.id, terms, orders, subscriptions, expenses, supplyOrders, now });
+  const paid = new Set(mine.map((p) => String(p.month).slice(0, 7)));
+  base.thisMonth = rows.find((r) => r.current) || null;
+  base.dueMonths = rows.filter((r) => !r.current && r.royalty > 0 && !paid.has(r.month));
+  base.due = base.dueMonths.reduce((a, r) => a + r.royalty, 0);
+  return base;
+}
+
+// Short status line: "Locked · 10 days", "Coming soon · Jun 2027", "Active".
+export function royaltyStatusLabel(s) {
+  if (s.state === "active") return s.due > 0 ? `${s.dueMonths.length} month${s.dueMonths.length === 1 ? "" : "s"} due` : "Active · all paid";
+  if (s.state === "locked") return `Locked · starts in ${s.daysLeft} day${s.daysLeft === 1 ? "" : "s"}`;
+  if (s.state === "soon") return `Coming soon · ${monthLabel(s.start.slice(0, 7), { month: "short", year: "numeric" })}`;
+  return "No royalty";
+}
