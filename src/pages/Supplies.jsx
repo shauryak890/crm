@@ -3,6 +3,7 @@ import { Search, Plus, Minus, Trash2, Send, PackagePlus, X, Clock, CheckCircle2 
 import { C, inr, fmtDate } from "../theme";
 import * as api from "../lib/api";
 import { PageHead, Card, Btn, Badge, IconCircle } from "../components/ui";
+import { inr as supInr, SupplyBill, SupplyPaidBadge, PayQrButton } from "../components/SupplyPayment";
 
 const STATUS_TONE = { requested: "warn", approved: "info", dispatched: "info", received: "success", cancelled: "danger" };
 const STATUS_LABEL = { requested: "Requested", approved: "Approved by HQ", dispatched: "Dispatched", received: "Received", cancelled: "Cancelled" };
@@ -233,6 +234,7 @@ export default function Supplies({ profile, isSuperAdmin, outlets = [], billingO
                     <div className="flex items-center gap-2">
                       <span style={{ fontWeight: 700, color: C.navy, fontSize: 14.5 }}>Supply #{o.order_no}</span>
                       <Badge tone={STATUS_TONE[o.status] || "muted"}>{STATUS_LABEL[o.status] || o.status}</Badge>
+                      <SupplyPaidBadge o={o} />
                     </div>
                     <p style={{ fontSize: 12, color: C.textFaint, marginTop: 2 }}>
                       {isSuperAdmin && o.outlet ? `${o.outlet.name} · ` : ""}{fmtDate(o.created_at)}{o.requester ? ` · ${o.requester}` : ""}
@@ -241,10 +243,12 @@ export default function Supplies({ profile, isSuperAdmin, outlets = [], billingO
                     {o.hq_note && <p style={{ fontSize: 12, color: C.tealDark, marginTop: 3 }}>HQ: {o.hq_note}</p>}
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3" style={{ flexWrap: "wrap" }}>
+                  <SupplyBill o={o} compact />
                   <span style={{ fontWeight: 800, color: Number(o.total) > 0 ? C.navy : C.amber, fontSize: Number(o.total) > 0 ? 16 : 12.5 }}>
-                    {Number(o.total) > 0 ? inr(o.total) : "Awaiting HQ quote"}
+                    {Number(o.total) > 0 ? supInr(o.total) : "Awaiting HQ quote"}
                   </span>
+                  {!isSuperAdmin && <PayQrButton o={o} onPaid={() => { load(); onChanged && onChanged(); }} />}
                   {o.status === "requested" && !isSuperAdmin && (
                     <Btn variant="danger" small icon={X} onClick={() => cancelOrder(o)}>Cancel</Btn>
                   )}

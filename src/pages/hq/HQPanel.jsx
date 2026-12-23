@@ -111,6 +111,7 @@ function OutletCompare({ rows, period, onOpen }) {
 import HQOffers from "./HQOffers";
 import HQAssistant from "./HQAssistant";
 import HQLeads from "./HQLeads";
+import { inr as supInr, SupplyBill, SupplyPaidBadge, supplyBreakdown, isSupplyPaid } from "../../components/SupplyPayment";
 import Royalty, { RoyaltyOverviewCard } from "../Royalty";
 import { needsAction, waitingMinutes, missedAppPickup } from "../../lib/leads";
 import { Tag, Sparkles, Megaphone, Percent } from "lucide-react";
@@ -889,6 +890,20 @@ function SupplyOrdersCard({ orders, onReload }) {
       await onReload();
     } catch (e) { alert("Could not save price: " + e.message); }
   };
+  // Courier + GST, so the total matches the invoice HQ emails.
+  const setCharges = async (o, patch) => {
+    const b = supplyBreakdown(o);
+    try {
+      await api.recalcSupplyOrder(o.id, { courier: patch.courier ?? b.courier, gstPct: patch.gstPct ?? b.gstPct });
+      await onReload();
+    } catch (e) { alert("Could not save: " + e.message); }
+  };
+  const markPaid = async (o) => {
+    const method = prompt(`Mark supply #${o.order_no} (${inr(o.total)}) as paid? How was it paid?`, "Bank transfer");
+    if (method === null) return;
+    try { await api.markSupplyPaid(o.id, method || "Bank transfer"); await onReload(); }
+    catch (e) { alert("Could not update: " + e.message); }
+  };
   const ageDays = (o) => Math.floor((Date.now() - new Date(o.created_at).getTime()) / 86400000);
   const toggle = async (o) => {
     if (open === o.id) { setOpen(null); return; }
@@ -922,7 +937,8 @@ function SupplyOrdersCard({ orders, onReload }) {
               {o.note && <p style={{ fontSize: 12, color: C.textMute, marginTop: 2, fontStyle: "italic" }}>"{o.note}"</p>}
             </button>
             <div className="flex items-center gap-3">
-              <span style={{ fontWeight: 800, color: C.navy, fontSize: 15 }}>{inr(o.total)}</span>
+              <SupplyPaidBadge o={o} />
+              <span style={{ fontWeight: 800, color: C.navy, fontSize: 15 }}>{supInr(o.total)}</span>
               {o.status !== "cancelled" && o.status !== "received" && (() => {
                 // Only forward moves (no un-dispatching), plus Reject while
                 // the order hasn't left HQ yet.
@@ -961,6 +977,34 @@ function SupplyOrdersCard({ orders, onReload }) {
                     ))}
                   </tbody>
                 </table>}
+              {lines.length > 0 && o.status !== "cancelled" && (() => {
+                const b = supplyBreakdown(o);
+                const locked = isSupplyPaid(o);
+                return (
+                  <div className="flex items-start justify-between gap-4" style={{ borderTop: `1px solid ${C.border}`, marginTop: 6, paddingTop: 10, flexWrap: "wrap" }}>
+                    <div className="flex items-center gap-3" style={{ flexWrap: "wrap", fontSize: 12.5, color: C.textMute }}>
+                      <label className="flex items-center gap-1">Courier ₹
+                        <input type="number" min="0" defaultValue={b.courier || ""} disabled={locked} placeholder="0"
+                          onBlur={(e) => Number(e.currentTarget.value || 0) !== b.courier && setCharges(o, { courier: Number(e.currentTarget.value || 0) })}
+                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                          style={{ width: 80, border: `1px solid ${C.border}`, borderRadius: 7, padding: "3px 6px", fontSize: 12 }} />
+                      </label>
+                      <label className="flex items-center gap-1">GST
+                        <select value={String(b.gstPct)} disabled={locked} onChange={(e) => setCharges(o, { gstPct: Number(e.target.value) })}
+                          style={{ border: `1px solid ${C.border}`, borderRadius: 7, padding: "3px 6px", fontSize: 12, background: "#fff" }}>
+                          {[0, 5, 12, 18, 28].map((g) => <option key={g} value={g}>{g}%</option>)}
+                        </select>
+                      </label>
+                      {locked
+                        ? <span style={{ color: C.green, fontWeight: 600 }}>Paid{o.payment_method ? ` · ${o.payment_method}` : ""}{o.paid_at ? ` · ${fmtDate(o.paid_at)}` : ""}</span>
+                        : Number(o.total) > 0 && o.status !== "requested" && (
+                          <Btn variant="outline" small onClick={() => markPaid(o)}>Mark paid (bank transfer)</Btn>
+                        )}
+                    </div>
+                    <SupplyBill o={o} compact />
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

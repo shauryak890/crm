@@ -615,10 +615,58 @@ export async function priceSupplyOrderLine(orderId, lineId, unitPrice, qty) {
     .update({ unit_price: unitPrice, line_total: Math.round(unitPrice * qty * 100) / 100 })
     .eq("id", lineId);
   if (error) throw error;
+  await recalcSupplyOrder(orderId);
+}
+
+// Re-total a supply order from its lines plus courier and GST, so the CRM
+// matches the invoice HQ emails: items + courier + GST% of (items + courier).
+// `charges` = { courier, gstPct } to change them; omitted = keep current.
+export async function recalcSupplyOrder(orderId, charges) {
   const lines = await fetchSupplyOrderItems(orderId);
-  const total = lines.reduce((a, l) => a + Number(l.line_total || 0), 0);
-  const { error: e2 } = await supabase.from("supply_orders").update({ total }).eq("id", orderId);
-  if (e2) throw e2;
+  const items = Math.round(lines.reduce((a, l) => a + Number(l.line_total || 0), 0) * 100) / 100;
+  const { data: cur, error: e0 } = await supabase.from("supply_orders").select("*").eq("id", orderId).single();
+  if (e0) throw e0;
+  const courier = Number(charges?.courier ?? cur.courier_charge ?? 0) || 0;
+  const gstPct = Number(charges?.gstPct ?? cur.gst_pct ?? 0) || 0;
+  const gst = Math.round((items + courier) * gstPct) / 100;
+  const total = Math.round((items + courier + gst) * 100) / 100;
+  const full = { total, items_total: items, courier_charge: courier, gst_pct: gstPct, gst_amount: gst };
+  let { error } = await supabase.from("supply_orders").update(full).eq("id", orderId);
+  // supply_payments.sql not run yet: keep the old behaviour (items only).
+  if (error && /items_total|courier_charge|gst_pct|gst_amount|schema cache|does not exist/i.test(error.message || "")) {
+    if (charges && (courier || gstPct)) throw new Error("Run supabase/supply_payments.sql first to add courier and GST.");
+    ({ error } = await supabase.from("supply_orders").update({ total: items }).eq("id", orderId));
+  }
+  if (error) throw error;
+  return full;
+}
+
+// HQ records a supply payment made another way (bank transfer, cash).
+export async function markSupplyPaid(orderId, method = "Bank transfer") {
+  const { data: cur, error: e0 } = await supabase.from("supply_orders").select("total").eq("id", orderId).single();
+  if (e0) throw e0;
+  const { error } = await supabase.from("supply_orders")
+    .update({ payment_status: "paid", paid_amount: cur.total, paid_at: new Date().toISOString(), payment_method: method })
+    .eq("id", orderId);
+  if (error) throw error;
+}
+
+// One-time Razorpay UPI QR for an approved supply order (server works out
+// the amount). Returns { imageUrl, amount, breakdown }.
+export async function getSupplyPaymentQr(supplyOrderId) {
+  const { data, error } = await supabase.functions.invoke("razorpay-supply-qr", { body: { supply_order_id: supplyOrderId } });
+  if (error) {
+    let msg = error.message;
+    try { const b = await error.context?.json?.(); if (b?.error) msg = b.error; } catch { /* keep msg */ }
+    throw new Error(msg || "Could not load the payment QR.");
+  }
+  if (!data?.success) { const e = new Error(data?.error || "Could not load the payment QR."); e.paid = !!data?.paid; throw e; }
+  return { imageUrl: data.image_url, amount: data.amount, breakdown: data.breakdown };
+}
+
+export async function fetchSupplyPaymentStatus(supplyOrderId) {
+  const { data } = await supabase.from("supply_orders").select("payment_status").eq("id", supplyOrderId).maybeSingle();
+  return data?.payment_status || null;
 }
 
 // ── Customer subscriptions ──────────────────────────────────────────
