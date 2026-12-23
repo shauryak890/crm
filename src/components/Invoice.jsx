@@ -5,7 +5,7 @@ const wnbLogo = typeof window !== "undefined" ? new URL(wnbLogoPath, window.loca
 import JsBarcode from "jsbarcode";
 import { Printer, X, MessageCircle, Tag as TagIcon, FileText } from "lucide-react";
 import { C, DISPLAY, STORE, inr, collected, orderRef } from "../theme";
-import { Btn, iconBtn } from "./ui";
+import { Btn, iconBtn, Portal, Z_POPUP, useBodyScrollLock } from "./ui";
 import * as api from "../lib/api";
 import { rollupCustomer } from "../lib/api";
 
@@ -124,6 +124,7 @@ function printTags({ order, customer, units, size }) {
 }
 
 export default function Invoice({ order, customers = [], orders = [], subscriptions = [], outlets = [], onClose, initialMode = "invoice" }) {
+  useBodyScrollLock();
   const [mode, setMode] = useState(initialMode); // 'invoice' | 'tags'
   const [tagSize, setTagSize] = useState("thermal"); // 'thermal' | 'sheet'
   const [items, setItems] = useState([]);
@@ -256,8 +257,9 @@ export default function Invoice({ order, customers = [], orders = [], subscripti
   };
 
   return (
+    <Portal>
     <div className="wb-invoice-overlay flex items-center justify-center"
-      style={{ position: "fixed", inset: 0, background: "rgba(10,34,49,.55)", zIndex: 60, padding: 16, overflowY: "auto" }}
+      style={{ position: "fixed", inset: 0, background: "rgba(10,34,49,.55)", zIndex: Z_POPUP + 1, padding: 16, overflowY: "auto" }}
       onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="wb-invoice-card"
         style={{ background: "#fff", borderRadius: 18, width: 640, maxWidth: "100%", boxShadow: "0 30px 80px -20px rgba(10,34,49,.5)", display: "flex", flexDirection: "column", maxHeight: "92vh" }}>
@@ -306,6 +308,7 @@ export default function Invoice({ order, customers = [], orders = [], subscripti
         </div>
       </div>
     </div>
+    </Portal>
   );
 }
 

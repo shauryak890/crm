@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import wnbMark from "../assets/brand/wnb-mark.png";
 import { Search, X } from "lucide-react";
 import { C, DISPLAY } from "../theme";
@@ -250,6 +251,27 @@ export function printPage() {
 // Close the top-most open dialog on Escape. Each dialog registers on mount;
 // only the latest one reacts, so a nested modal closes before its parent.
 const escStack = [];
+/* ── Popups sit on top of the whole page ─────────────────────────────
+   A popup rendered inside a card with a hover animation (CSS transform)
+   gets trapped inside that card: its "full-screen" backdrop covers only
+   the card and later cards paint over it. So every popup is drawn into
+   document.body instead, above the sidebar and top bar, and the page
+   behind it stops scrolling while it's open.                            */
+export const Z_POPUP = 1000;      // modals, drawers, invoice, camera
+export function Portal({ children }) {
+  if (typeof document === "undefined") return children;
+  return createPortal(children, document.body);
+}
+let scrollLocks = 0;
+let savedOverflow = "";
+export function useBodyScrollLock(enabled = true) {
+  React.useEffect(() => {
+    if (!enabled || typeof document === "undefined") return;
+    if (scrollLocks++ === 0) { savedOverflow = document.body.style.overflow; document.body.style.overflow = "hidden"; }
+    return () => { if (--scrollLocks === 0) document.body.style.overflow = savedOverflow; };
+  }, [enabled]);
+}
+
 export function useEscape(onClose, enabled = true) {
   const ref = React.useRef(onClose);
   ref.current = onClose;
@@ -273,19 +295,24 @@ export function useEscape(onClose, enabled = true) {
 
 export function Modal({ title, sub, onClose, children, width = 480 }) {
   useEscape(onClose);
+  useBodyScrollLock();
   return (
-    <div className="wb-fade-in flex items-center justify-center" style={{ position: "fixed", inset: 0, background: "rgba(15,42,59,.4)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", zIndex: 50, padding: 16 }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="wb-modal-in"
-        style={{ background: "#fff", borderRadius: 18, width, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto", boxShadow: "0 30px 80px -20px rgba(15,42,59,.45)", border: `1px solid ${C.border}` }}>
-        <div className="flex items-center justify-between" style={{ padding: "20px 22px", borderBottom: `1px solid ${C.borderSoft}` }}>
-          <div>
-            <h3 style={{ fontWeight: 700, fontSize: 17, color: C.navy, letterSpacing: "-.01em", lineHeight: 1.2 }}>{title}</h3>
-            {sub && <p style={{ fontSize: 12.5, color: C.textMute, marginTop: 3 }}>{sub}</p>}
+    <Portal>
+      <div className="wb-fade-in flex items-center justify-center" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
+        style={{ position: "fixed", inset: 0, background: "rgba(15,42,59,.45)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", zIndex: Z_POPUP, padding: 16 }} onClick={onClose}>
+        <div onClick={(e) => e.stopPropagation()} className="wb-modal-in"
+          style={{ background: "#fff", borderRadius: 18, width, maxWidth: "100%", maxHeight: "calc(100dvh - 32px)", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 30px 80px -20px rgba(15,42,59,.45)", border: `1px solid ${C.border}` }}>
+          {/* header stays put; the body scrolls on short screens */}
+          <div className="flex items-center justify-between" style={{ padding: "18px 20px", borderBottom: `1px solid ${C.borderSoft}`, gap: 12, flexShrink: 0 }}>
+            <div style={{ minWidth: 0 }}>
+              <h3 style={{ fontWeight: 700, fontSize: 17, color: C.navy, letterSpacing: "-.01em", lineHeight: 1.2 }}>{title}</h3>
+              {sub && <p style={{ fontSize: 12.5, color: C.textMute, marginTop: 3 }}>{sub}</p>}
+            </div>
+            <button onClick={onClose} aria-label="Close" title="Close" style={{ ...iconBtn(C.bg, C.navy), width: 36, height: 36, flexShrink: 0 }}><X size={18} /></button>
           </div>
-          <button onClick={onClose} style={iconBtn(C.bg, C.textMute)}><X size={16} /></button>
+          <div style={{ padding: 20, overflowY: "auto", overscrollBehavior: "contain" }}>{children}</div>
         </div>
-        <div style={{ padding: 22 }}>{children}</div>
       </div>
-    </div>
+    </Portal>
   );
 }

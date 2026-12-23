@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, X, RefreshCw, Check, RotateCcw } from "lucide-react";
 import { C } from "../theme";
-import { Btn } from "./ui";
+import { Btn, Portal, Z_POPUP, useBodyScrollLock } from "./ui";
 
 /* Live in-app camera. Opens the device webcam via getUserMedia, shows a
    preview, captures a still to a JPEG File, and hands it back through
    onCapture(file). Works on desktop browsers (laptop/USB webcam) and
    phones. Requires a secure context: https:// or localhost. */
 export default function CameraCapture({ onCapture, onClose }) {
+  useBodyScrollLock();
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [error, setError] = useState("");
@@ -93,8 +94,9 @@ export default function CameraCapture({ onCapture, onClose }) {
   };
 
   return (
+    <Portal>
     <div className="wb-fade-in flex items-center justify-center"
-      style={{ position: "fixed", inset: 0, background: "rgba(15,42,59,.6)", backdropFilter: "blur(4px)", zIndex: 70, padding: 16 }}
+      style={{ position: "fixed", inset: 0, background: "rgba(15,42,59,.6)", backdropFilter: "blur(4px)", zIndex: Z_POPUP + 2, padding: 16 }}
       onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="wb-modal-in"
         style={{ background: "#0E2A3D", borderRadius: 18, width: 540, maxWidth: "100%", overflow: "hidden", boxShadow: "0 30px 80px -20px rgba(0,0,0,.6)" }}>
@@ -147,5 +149,6 @@ export default function CameraCapture({ onCapture, onClose }) {
         </div>
       </div>
     </div>
+    </Portal>
   );
 }

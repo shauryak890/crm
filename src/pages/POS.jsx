@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { C, DISPLAY, STORE, SERVICE_TYPES, PAYMENT_METHODS, DAILY_CAPACITY, inr, localIsoDate, normPhone, isValidPhone, isCancelled, balanceDue, orderRef, fmtDay as fmtShortDate } from "../theme";
 import * as api from "../lib/api";
-import { Card, PageHead, Btn, iconBtn, Modal, field, fieldLabel, useEscape } from "../components/ui";
+import { Card, PageHead, Btn, iconBtn, Modal, field, fieldLabel, useEscape, Portal, Z_POPUP } from "../components/ui";
 import { DayMonthInput, occasionValue } from "../components/kit";
 import { OCCASIONS, occasionInfo } from "../lib/occasions";
 import CameraCapture from "../components/CameraCapture";
@@ -1220,8 +1220,9 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
               || String(c.code || "").toLowerCase().includes(q);
         });
         return (
+          <Portal>
           <div className="flex items-center justify-center wb-fade-in"
-            style={{ position: "fixed", inset: 0, background: "rgba(15,42,59,.45)", backdropFilter: "blur(4px)", zIndex: 50, padding: 16 }}
+            style={{ position: "fixed", inset: 0, background: "rgba(15,42,59,.45)", backdropFilter: "blur(4px)", zIndex: Z_POPUP, padding: 16 }}
             onClick={() => setPickerOpen(false)}>
             <div onClick={(e) => e.stopPropagation()} className="wb-modal-in"
               style={{ background: "#fff", borderRadius: 18, width: 520, maxWidth: "100%", maxHeight: "82vh",
@@ -1273,21 +1274,23 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
               </div>
             </div>
           </div>
+          </Portal>
         );
       })()}
 
       {/* service modal */}
       {modal && (
-        <div className="flex items-center justify-center" style={{ position: "fixed", inset: 0, background: "rgba(10,34,49,.5)", zIndex: 50, padding: 16 }} onClick={closeModal}>
-          <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 20, width: 480, maxWidth: "100%", boxShadow: "0 30px 80px -20px rgba(10,34,49,.5)" }}>
+        <Portal>
+        <div className="flex items-center justify-center" style={{ position: "fixed", inset: 0, background: "rgba(10,34,49,.5)", zIndex: Z_POPUP, padding: 16 }} onClick={closeModal}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 20, width: 480, maxWidth: "100%", maxHeight: "calc(100dvh - 32px)", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 30px 80px -20px rgba(10,34,49,.5)" }}>
             <div className="flex items-center justify-between" style={{ padding: "20px 24px", borderBottom: `1px solid ${C.borderSoft}` }}>
               <div>
                 <h3 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 18, color: C.navy }}>{editingKey ? "Edit line" : "Select Service Type"}</h3>
                 <p style={{ fontSize: 12.5, color: C.textMute, marginTop: 2 }}>{modal.name} · base {inr(modal.price)}{modal.unit === "kg" ? " / kg" : ""}</p>
               </div>
-              <button onClick={closeModal} style={iconBtn("#EEF2F5", C.textMute)}><X size={16} /></button>
+              <button onClick={closeModal} aria-label="Close" title="Close" style={{ ...iconBtn("#EEF2F5", C.navy), flexShrink: 0 }}><X size={18} /></button>
             </div>
-            <div style={{ padding: 24, maxHeight: "70vh", overflowY: "auto" }}>
+            <div style={{ padding: 24, flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}>
               <div className="grid gap-4" style={{ gridTemplateColumns: "1fr 1fr" }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   <label style={posLbl}>Service type</label>
@@ -1388,6 +1391,7 @@ export default function POS({ products, customers, orders = [], onPay, profile, 
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </div>
   );

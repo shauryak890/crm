@@ -759,7 +759,7 @@ ${inr(balanceDue(o))} is still unpaid on this order.` : ""))) {
 
       {focusMode && (
         <button onClick={() => setFocusMode(false)} className="wb-press wb-toast-in"
-          style={{ position: "fixed", top: 18, right: 18, zIndex: 65,
+          style={{ position: "fixed", top: 18, right: 18, zIndex: 1100,
             background: C.navy, color: "#fff", border: "none", borderRadius: 99,
             padding: "8px 14px", fontSize: 12, fontWeight: 600, cursor: "pointer",
             display: "inline-flex", alignItems: "center", gap: 6,

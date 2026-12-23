@@ -104,7 +104,8 @@ export function SupplyPayQr({ o, onClose, onPaid }) {
               {b.round_off ? ` ${b.round_off > 0 ? "+" : "−"} round off ${inr(Math.abs(b.round_off))}` : ""}
             </p>
           )}
-          <img src={qr.imageUrl} alt="UPI payment QR" style={{ width: "100%", maxWidth: 300, margin: "12px auto 0", display: "block" }} />
+          {/* Razorpay's QR image is a tall card; keep the whole of it on screen. */}
+          <img src={qr.imageUrl} alt="UPI payment QR" style={{ width: "100%", maxWidth: 300, maxHeight: "min(58dvh, 520px)", objectFit: "contain", margin: "12px auto 0", display: "block" }} />
           <p style={{ fontSize: 12.5, color: C.textMute, marginTop: 10 }}>Waiting for payment… this updates by itself.</p>
         </div>
       )}

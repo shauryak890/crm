@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X, CalendarDays } from "lucide-react";
 import { C, localIsoDate } from "../theme";
-import { useEscape, iconBtn } from "./ui";
+import { useEscape, iconBtn, Portal, useBodyScrollLock, Z_POPUP } from "./ui";
 import { PERIOD_MODES, periodLabel, stepPeriod, isCurrentOrFuture, currentPeriod, periodRange } from "../lib/period";
 
 /* ── Remembered preferences ───────────────────────────────────────────
@@ -169,8 +169,10 @@ export function Segmented({ options, value, onChange, small }) {
 /* ── Side drawer — details slide in from the right ────────────────── */
 export function Drawer({ title, sub, onClose, children, footer, width = 480 }) {
   useEscape(onClose);
+  useBodyScrollLock();
   return (
-    <div className="wb-fade-in" style={{ position: "fixed", inset: 0, background: "rgba(15,42,59,.32)", zIndex: 50 }} onClick={onClose}>
+    <Portal>
+    <div className="wb-fade-in" style={{ position: "fixed", inset: 0, background: "rgba(15,42,59,.32)", zIndex: Z_POPUP }} onClick={onClose}>
       <aside onClick={(e) => e.stopPropagation()} className="wb-drawer-in"
         style={{ position: "absolute", top: 0, right: 0, bottom: 0, width, maxWidth: "100vw", background: "#fff",
           boxShadow: "-24px 0 60px -24px rgba(15,42,59,.4)", display: "flex", flexDirection: "column" }}>
@@ -185,6 +187,7 @@ export function Drawer({ title, sub, onClose, children, footer, width = 480 }) {
         {footer && <div style={{ padding: "14px 20px", borderTop: `1px solid ${C.borderSoft}`, background: C.paper }}>{footer}</div>}
       </aside>
     </div>
+    </Portal>
   );
 }
 

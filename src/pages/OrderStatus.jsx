@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState, useEffect } from "react";
 import { ScanLine, Shirt, Smartphone, LayoutGrid, List, EyeOff, Eye, Maximize2, X, CheckSquare, Square } from "lucide-react";
 import { C, DISPLAY, KANBAN, APP_LIFECYCLE, APP_LIFECYCLE_LABEL, orderRef, findOrdersByRef, isCancelled, isDelivered, localIsoDate, fmtDay, fmtDate } from "../theme";
-import { Card, PageHead, Badge, Btn } from "../components/ui";
+import { Card, PageHead, Badge, Btn, Portal, Z_POPUP } from "../components/ui";
 import { Segmented, usePersistentState } from "../components/kit";
 
 const isLate = (o) => o.due_date && o.due_date < localIsoDate();
@@ -169,7 +169,8 @@ function ScanMode({ onClose, onScan, msg }) {
   }, [onClose]);
   const bg = !msg ? C.navy : msg.tone === "success" ? "#13734F" : msg.tone === "warn" ? "#8A5B12" : "#8E2A2E";
   return (
-    <div onClick={() => ref.current?.focus()} style={{ position: "fixed", inset: 0, zIndex: 70, background: bg, color: "#fff", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24, transition: "background .2s" }}>
+    <Portal>
+    <div onClick={() => ref.current?.focus()} style={{ position: "fixed", inset: 0, zIndex: Z_POPUP + 2, background: bg, color: "#fff", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24, transition: "background .2s" }}>
       <button onClick={onClose} style={{ position: "absolute", top: 18, right: 18, border: "none", background: "rgba(255,255,255,.14)", color: "#fff", borderRadius: 10, padding: "8px 12px", cursor: "pointer", fontWeight: 600, display: "inline-flex", gap: 6, alignItems: "center" }}><X size={15} /> Exit · Esc</button>
       <ScanLine size={44} style={{ opacity: .7 }} />
       <p style={{ fontSize: 15, opacity: .8, marginTop: 10 }}>Scan a tag or invoice — each scan moves the order one stage</p>
@@ -179,6 +180,7 @@ function ScanMode({ onClose, onScan, msg }) {
       {msg && <p style={{ marginTop: 26, fontSize: 30, fontWeight: 800, textAlign: "center", maxWidth: 800 }}>{msg.text}</p>}
       {msg?.who && <p style={{ marginTop: 6, fontSize: 18, opacity: .85 }}>{msg.who}</p>}
     </div>
+    </Portal>
   );
 }
 

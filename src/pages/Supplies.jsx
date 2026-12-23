@@ -256,8 +256,10 @@ export default function Supplies({ profile, isSuperAdmin, outlets = [], billingO
                 </div>
                 <div className="flex items-center gap-3" style={{ flexWrap: "wrap" }}>
                   <SupplyBill o={o} compact />
-                  <span style={{ fontWeight: 800, color: Number(o.total) > 0 ? C.navy : C.amber, fontSize: Number(o.total) > 0 ? 16 : 12.5 }}>
-                    {Number(o.total) > 0 ? supInr(o.total) : "Awaiting HQ quote"}
+                  <span style={{ fontWeight: 800, color: Number(o.total) > 0 ? C.navy : ["requested", "approved"].includes(o.status) ? C.amber : C.textFaint, fontSize: Number(o.total) > 0 ? 16 : 12.5 }}>
+                    {Number(o.total) > 0 ? supInr(o.total)
+                      // Only an order HQ is still working on is "awaiting a quote".
+                      : ["requested", "approved"].includes(o.status) ? "Awaiting HQ quote" : "—"}
                   </span>
                   {!isSuperAdmin && <PayQrButton o={o} onPaid={() => { load(); onChanged && onChanged(); }} />}
                   {o.status === "requested" && !isSuperAdmin && (
