@@ -82,7 +82,7 @@ export function SupplyPayQr({ o, onClose, onPaid }) {
 
   const b = qr?.breakdown;
   return (
-    <Modal title={`Pay for supply #${o.order_no}`} sub="Scan with any UPI app: GPay, PhonePe, Paytm" onClose={onClose} width={400}>
+    <Modal title={`Pay for supply #${o.order_no}`} sub="Scan with any UPI app: GPay, PhonePe, Paytm" onClose={onClose} width={480}>
       {paid ? (
         <div style={{ textAlign: "center", padding: "18px 0" }}>
           <CheckCircle2 size={64} color={C.green} />
@@ -104,8 +104,14 @@ export function SupplyPayQr({ o, onClose, onPaid }) {
               {b.round_off ? ` ${b.round_off > 0 ? "+" : "−"} round off ${inr(Math.abs(b.round_off))}` : ""}
             </p>
           )}
-          {/* Razorpay's QR image is a tall card; keep the whole of it on screen. */}
-          <img src={qr.imageUrl} alt="UPI payment QR" style={{ width: "100%", maxWidth: 300, maxHeight: "min(58dvh, 520px)", objectFit: "contain", margin: "12px auto 0", display: "block" }} />
+          {/* Razorpay's QR is a tall card (about 0.42 wide) with blank space at the
+              top and bottom. Trim ~14% / ~8% of that so the code itself is bigger,
+              sized to the room left so nothing scrolls on a normal screen. */}
+          <div style={{ position: "relative", overflow: "hidden", margin: "8px auto 0", width: "100%",
+            height: "max(280px, min(calc(100dvh - 290px), 700px, calc((100vw - 74px) * 1.85)))" }}>
+            <img src={qr.imageUrl} alt="UPI payment QR"
+              style={{ position: "absolute", top: "-17.95%", left: "50%", transform: "translateX(-50%)", height: "128.2%", width: "auto", maxWidth: "none" }} />
+          </div>
           <p style={{ fontSize: 12.5, color: C.textMute, marginTop: 10 }}>Waiting for payment… this updates by itself.</p>
         </div>
       )}

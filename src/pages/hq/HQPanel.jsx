@@ -112,7 +112,7 @@ import HQOffers from "./HQOffers";
 import HQAssistant from "./HQAssistant";
 import HQLeads from "./HQLeads";
 import { inr as supInr, SupplyBill, SupplyPaidBadge, supplyBreakdown, isSupplyPaid } from "../../components/SupplyPayment";
-import SupplyOrderEditor from "../../components/SupplyOrderEditor";
+import SupplyOrderEditor, { flushSupplyEdits } from "../../components/SupplyOrderEditor";
 import { isBillV2 } from "../../lib/supplyBill";
 import Royalty, { RoyaltyOverviewCard } from "../Royalty";
 import { needsAction, waitingMinutes, missedAppPickup } from "../../lib/leads";
@@ -881,6 +881,7 @@ function SupplyOrdersCard({ orders, onReload }) {
       // New billing: every item priced, and the total fresh, before it's approved.
       if (isBillV2(o) && o.status === "requested" && status !== "cancelled") {
         try {
+          await flushSupplyEdits(o.id);          // save anything still typed in a box
           const ls = await api.fetchSupplyOrderItems(o.id);
           if (!ls.length) { alert("This order has no items."); return; }
           if (ls.some((l) => !(Number(l.unit_price) > 0))) { alert("Enter a rate for every item before approving."); return; }
@@ -910,6 +911,12 @@ function SupplyOrdersCard({ orders, onReload }) {
       await api.recalcSupplyOrder(o.id, { courier: patch.courier ?? b.courier, gstPct: patch.gstPct ?? b.gstPct });
       await onReload();
     } catch (e) { alert("Could not save: " + e.message); }
+  };
+  const reopen = async (o) => {
+    if (!confirm(`Reopen supply #${o.order_no} to edit it?\n\nThe outlet can't pay until you approve it again, and the old payment QR is cancelled.`)) return;
+    try { await api.reopenSupplyOrder(o.id); setLines(await api.fetchSupplyOrderItems(o.id)); setOpen(o.id); }
+    catch (e) { alert("Could not reopen: " + e.message); }
+    await onReload();
   };
   const markPaid = async (o) => {
     const method = prompt(`Mark supply #${o.order_no} (${inr(o.total)}) as paid? How was it paid?`, "Bank transfer");
@@ -979,7 +986,12 @@ function SupplyOrdersCard({ orders, onReload }) {
                       <div style={{ marginTop: 8, fontSize: 12.5 }}>
                         {isSupplyPaid(o)
                           ? <span style={{ color: C.green, fontWeight: 600 }}>Paid{o.payment_method ? ` · ${o.payment_method}` : ""}{o.paid_at ? ` · ${fmtDate(o.paid_at)}` : ""}</span>
-                          : <Btn variant="outline" small onClick={() => markPaid(o)}>Mark paid (bank transfer)</Btn>}
+                          : (
+                            <span className="inline-flex gap-2" style={{ flexWrap: "wrap" }}>
+                              <Btn variant="outline" small onClick={() => markPaid(o)}>Mark paid (bank transfer)</Btn>
+                              {o.status === "approved" && <Btn variant="outline" small onClick={() => reopen(o)}>Reopen to edit items</Btn>}
+                            </span>
+                          )}
                       </div>
                     )}
                   </>

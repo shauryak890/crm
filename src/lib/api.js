@@ -738,6 +738,26 @@ export async function getSupplyPaymentQr(supplyOrderId) {
   return { imageUrl: data.image_url, amount: data.amount, breakdown: data.breakdown };
 }
 
+// HQ reopens an approved, unpaid order to change its items. The open QR is
+// cancelled first, so the outlet can't pay the old amount meanwhile.
+export async function reopenSupplyOrder(orderId) {
+  const { data: cur, error: e0 } = await supabase.from("supply_orders").select("*").eq("id", orderId).single();
+  if (e0) throw e0;
+  if (cur.payment_status === "paid") throw new Error("This order is already paid.");
+  if (cur.status !== "approved") throw new Error("Only an approved order that hasn't been dispatched can be reopened.");
+  if (cur.qr_id) {
+    const { data, error } = await supabase.functions.invoke("razorpay-supply-qr", { body: { supply_order_id: orderId, action: "close" } });
+    if (error) {
+      let msg = error.message;
+      try { const b = await error.context?.json?.(); if (b?.error) msg = b.error; } catch { /* keep msg */ }
+      throw new Error(msg || "Could not cancel the old payment QR.");
+    }
+    if (!data?.closed) throw new Error(data?.error || "Could not cancel the old payment QR.");
+  }
+  const { error } = await supabase.from("supply_orders").update({ status: "requested" }).eq("id", orderId).eq("status", "approved");
+  if (error) throw error;
+}
+
 export async function fetchSupplyPaymentStatus(supplyOrderId) {
   const { data } = await supabase.from("supply_orders").select("payment_status").eq("id", supplyOrderId).maybeSingle();
   return data?.payment_status || null;

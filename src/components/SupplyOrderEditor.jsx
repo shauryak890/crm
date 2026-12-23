@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2, Plus } from "lucide-react";
 import { C } from "../theme";
 import { Btn } from "./ui";
@@ -12,6 +12,15 @@ import * as api from "../lib/api";
      GST % on any line (even one already priced), add or remove items,
      and set the courier. The outlet's own quantity stays visible.
    • Everyone else, or after approval: read-only, same numbers.          */
+// Values typed in an open editor but not saved yet (a box saves when you
+// leave it). HQ's Approve calls this first, so an order can never be
+// approved with an older quantity, rate or courier than the one on screen.
+const openEditors = new Map();
+export async function flushSupplyEdits(orderId) {
+  const flush = openEditors.get(orderId);
+  if (flush) await flush();
+}
+
 export default function SupplyOrderEditor({ order, lines, editable, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -23,14 +32,50 @@ export default function SupplyOrderEditor({ order, lines, editable, onChanged })
   const bill = useMemo(() => billV2(lines, order.courier_charge), [lines, order.courier_charge]);
   const byRate = useMemo(() => gstByRate(lines), [lines]);
 
-  const run = async (fn) => {
+  const drafts = useRef({});                    // { lineId: {field: typed}, courier: typed }
+  const saving = useRef(Promise.resolve());     // the save in progress, if any
+  const latest = useRef(null);
+  latest.current = { lines, order, onChanged };
+  const note = (id, field) => (e) => { drafts.current[id] = { ...drafts.current[id], [field]: e.currentTarget.value }; };
+
+  const run = (fn) => {
     setErr(""); setBusy(true);
-    try { await fn(); await onChanged(); } catch (e) { setErr(e.message || "Could not save."); }
-    setBusy(false);
+    const job = (async () => {
+      try { await fn(); await onChanged(); } catch (e) { setErr(e.message || "Could not save."); throw e; } finally { setBusy(false); }
+    })();
+    saving.current = job;
+    job.catch(() => {});                        // shown on screen; flush re-throws it
+    return job;
   };
+
+  useEffect(() => {
+    if (!editable) return undefined;
+    const flush = async () => {
+      await saving.current.catch(() => {});   // a failed value is back in drafts, retried below
+      const { lines: ls, order: o, onChanged: done } = latest.current;
+      const typed = drafts.current; drafts.current = {};
+      let changed = false;
+      try {
+        for (const l of ls) {
+          const d = typed[l.id];
+          if (!d) continue;
+          const patch = Object.fromEntries(Object.entries(d).filter(([k, v]) => String(l[k] ?? "") !== String(v ?? "")));
+          if (Object.keys(patch).length) { await api.updateSupplyLine(o.id, l.id, patch); changed = true; }
+        }
+        const c = typed.courier?.value;
+        if (c !== undefined && Number(c || 0) !== Number(o.courier_charge || 0)) { await api.recalcSupplyOrder(o.id, { courier: Number(c || 0) }); changed = true; }
+      } catch (e) { drafts.current = typed; throw e; }
+      if (changed) await done();
+    };
+    openEditors.set(order.id, flush);
+    return () => { if (openEditors.get(order.id) === flush) openEditors.delete(order.id); };
+  }, [editable, order.id]);
   const saveLine = (l, patch) => {
+    const left = { ...drafts.current[l.id] };
+    Object.keys(patch).forEach((k) => delete left[k]);
+    drafts.current[l.id] = left;
     const same = Object.entries(patch).every(([k, v]) => String(l[k] ?? "") === String(v ?? ""));
-    if (!same) run(() => api.updateSupplyLine(order.id, l.id, patch));
+    if (!same) run(() => api.updateSupplyLine(order.id, l.id, patch)).catch(() => { drafts.current[l.id] = { ...patch, ...drafts.current[l.id] }; });
   };
   const pick = (name) => {
     const it = catalogue.find((c) => c.name === name);
@@ -44,7 +89,8 @@ export default function SupplyOrderEditor({ order, lines, editable, onChanged })
     setAdd({ item_name: "", unit: "", qty: "1", unit_price: "", gst_pct: String(DEFAULT_ITEM_GST) });
   });
 
-  const cell = { padding: "6px 6px", fontSize: 12.5, verticalAlign: "middle" };
+  // Explicit colour: the HQ page is dark, and read-only cells came out white.
+  const cell = { padding: "6px 6px", fontSize: 12.5, verticalAlign: "middle", color: C.text };
   // Explicit text colour: the HQ page is dark and would make typed text white.
   const inp = (w) => ({ width: w, border: `1px solid ${C.border}`, borderRadius: 7, padding: "4px 6px", fontSize: 12.5, background: "#fff", color: C.text });
   const row = (k, v, strong = false) => (
@@ -59,8 +105,8 @@ export default function SupplyOrderEditor({ order, lines, editable, onChanged })
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr style={{ color: C.textMute, fontSize: 11.5, textAlign: "left" }}>
-              <th style={cell}>Item</th><th style={cell}>Qty</th><th style={cell}>Unit</th>
-              <th style={cell}>Rate</th><th style={cell}>GST</th><th style={{ ...cell, textAlign: "right" }}>Amount</th>
+              {["Item", "Qty", "Unit", "Rate", "GST"].map((h) => <th key={h} style={{ ...cell, color: C.textMute }}>{h}</th>)}
+              <th style={{ ...cell, color: C.textMute, textAlign: "right" }}>Amount</th>
               {editable && <th style={cell} />}
             </tr>
           </thead>
@@ -76,11 +122,11 @@ export default function SupplyOrderEditor({ order, lines, editable, onChanged })
                   </td>
                   {editable ? (
                     <>
-                      <td style={cell}><input type="number" min="0" step="any" defaultValue={l.qty} style={inp(62)} disabled={busy}
+                      <td style={cell}><input type="number" min="0" step="any" defaultValue={l.qty} style={inp(62)} disabled={busy} onChange={note(l.id, "qty")}
                         onBlur={(e) => saveLine(l, { qty: e.currentTarget.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /></td>
-                      <td style={cell}><input defaultValue={l.unit || ""} style={inp(58)} disabled={busy}
+                      <td style={cell}><input defaultValue={l.unit || ""} style={inp(58)} disabled={busy} onChange={note(l.id, "unit")}
                         onBlur={(e) => saveLine(l, { unit: e.currentTarget.value.trim() })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /></td>
-                      <td style={cell}><input type="number" min="0" step="any" defaultValue={Number(l.unit_price) || ""} placeholder="₹ rate" disabled={busy}
+                      <td style={cell}><input type="number" min="0" step="any" defaultValue={Number(l.unit_price) || ""} placeholder="₹ rate" disabled={busy} onChange={note(l.id, "unit_price")}
                         style={{ ...inp(80), borderColor: Number(l.unit_price) > 0 ? C.border : C.amber }}
                         onBlur={(e) => saveLine(l, { unit_price: e.currentTarget.value || 0 })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /></td>
                       <td style={cell}>
@@ -133,9 +179,12 @@ export default function SupplyOrderEditor({ order, lines, editable, onChanged })
         <div style={{ fontSize: 12.5, color: C.textMute }}>
           {editable ? (
             <label className="flex items-center gap-2">Courier ₹
-              <input key={`courier:${order.courier_charge}`} type="number" min="0" step="any" defaultValue={Number(order.courier_charge) || ""} placeholder="0" style={inp(90)} disabled={busy}
-                onBlur={(e) => Number(e.currentTarget.value || 0) !== Number(order.courier_charge || 0)
-                  && run(() => api.recalcSupplyOrder(order.id, { courier: Number(e.currentTarget.value || 0) }))}
+              <input key={`courier:${order.courier_charge}`} type="number" min="0" step="any" defaultValue={Number(order.courier_charge) || ""} placeholder="0" style={inp(90)} disabled={busy} onChange={note("courier", "value")}
+                onBlur={(e) => {
+                  const v = Number(e.currentTarget.value || 0);
+                  delete drafts.current.courier;
+                  if (v !== Number(order.courier_charge || 0)) run(() => api.recalcSupplyOrder(order.id, { courier: v })).catch(() => { drafts.current.courier = { value: v }; });
+                }}
                 onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
               <span style={{ fontSize: 11.5 }}>(+{COURIER_GST_PCT}% GST)</span>
             </label>
