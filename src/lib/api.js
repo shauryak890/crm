@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { billV2, lineTotal, isBillV2, DEFAULT_ITEM_GST } from "./supplyBill";
 import { collected, balanceDue } from "../theme";
 
 /* ------------------------------------------------------------------ */
@@ -576,11 +577,18 @@ export async function fetchSupplyOrderItems(orderId) {
 // Raise a new supply order for the caller's outlet. `outletId` is only
 // needed for a super_admin (who has no home outlet).
 export async function createSupplyOrder({ items, note, requester, outletId }) {
-  const total = items.reduce((a, i) => a + Number(i.line_total || 0), 0);
-  const order = { requester: requester || null, note: note || null, total };
-  if (outletId) order.outlet_id = outletId;   // super_admin path
-  const { data: created, error } = await supabase
-    .from("supply_orders").insert(order).select().single();
+  // New billing: GST per item (18 % until HQ changes it), rounded total.
+  const bill = billV2(items.map((i) => ({ qty: i.qty, unit_price: i.unit_price, gst_pct: DEFAULT_ITEM_GST })), 0);
+  const base = { requester: requester || null, note: note || null };
+  if (outletId) base.outlet_id = outletId;   // super_admin path
+  let { data: created, error } = await supabase.from("supply_orders")
+    .insert({ ...base, bill_version: 2, total: bill.total, items_total: bill.goods, gst_amount: bill.gst, round_off: bill.roundOff })
+    .select().single();
+  if (error && /bill_version|items_total|round_off|schema cache|does not exist/i.test(error.message || "")) {
+    // supply_order_editing.sql not run yet: old-style order.
+    ({ data: created, error } = await supabase.from("supply_orders")
+      .insert({ ...base, total: items.reduce((a, i) => a + Number(i.line_total || 0), 0) }).select().single());
+  }
   if (error) throw error;
 
   const rows = items.map((i) => ({
@@ -623,6 +631,17 @@ export async function priceSupplyOrderLine(orderId, lineId, unitPrice, qty) {
 // `charges` = { courier, gstPct } to change them; omitted = keep current.
 export async function recalcSupplyOrder(orderId, charges) {
   const lines = await fetchSupplyOrderItems(orderId);
+  const { data: head, error: eh } = await supabase.from("supply_orders").select("*").eq("id", orderId).single();
+  if (eh) throw eh;
+  if (isBillV2(head)) {
+    // New billing: GST per item + 18 % on courier, rounded to the rupee.
+    const courier = Number(charges?.courier ?? head.courier_charge ?? 0) || 0;
+    const b = billV2(lines, courier);
+    const patch = { items_total: b.goods, courier_charge: b.courier, gst_amount: b.gst, courier_gst: b.courierGst, round_off: b.roundOff, total: b.total, gst_pct: 0 };
+    const { error } = await supabase.from("supply_orders").update(patch).eq("id", orderId);
+    if (error) throw error;
+    return { ...patch, bill: b };
+  }
   const items = Math.round(lines.reduce((a, l) => a + Number(l.line_total || 0), 0) * 100) / 100;
   const { data: cur, error: e0 } = await supabase.from("supply_orders").select("*").eq("id", orderId).single();
   if (e0) throw e0;
@@ -639,6 +658,61 @@ export async function recalcSupplyOrder(orderId, charges) {
   }
   if (error) throw error;
   return full;
+}
+
+// HQ edits a line on a still-requested order: qty, unit, rate, GST %.
+export async function updateSupplyLine(orderId, lineId, patch) {
+  const { data: cur, error: e0 } = await supabase.from("supply_order_items").select("*").eq("id", lineId).single();
+  if (e0) throw e0;
+  const next = { ...cur, ...patch };
+  const row = {
+    qty: Number(next.qty) || 0, unit: next.unit || null,
+    unit_price: Number(next.unit_price) || 0,
+    gst_pct: next.gst_pct == null ? DEFAULT_ITEM_GST : Number(next.gst_pct),
+    line_total: lineTotal(next.qty, next.unit_price),
+  };
+  // First change by HQ: keep the outlet's own quantity on record.
+  if (cur.requested_qty == null && !cur.added_by_hq) row.requested_qty = cur.qty;
+  const { error } = await supabase.from("supply_order_items").update(row).eq("id", lineId);
+  if (error) throw error;
+  return recalcSupplyOrder(orderId);
+}
+
+// HQ adds an item the outlet didn't ask for.
+export async function addSupplyLine(orderId, { item_name, category, unit, qty, unit_price, gst_pct }) {
+  if (!String(item_name || "").trim()) throw new Error("Enter the item name.");
+  const { error } = await supabase.from("supply_order_items").insert({
+    supply_order_id: orderId, item_name: String(item_name).trim(), category: category || null, unit: unit || null,
+    qty: Number(qty) || 0, unit_price: Number(unit_price) || 0,
+    gst_pct: gst_pct == null || gst_pct === "" ? DEFAULT_ITEM_GST : Number(gst_pct),
+    line_total: lineTotal(qty, unit_price), added_by_hq: true,
+  });
+  if (error) throw error;
+  return recalcSupplyOrder(orderId);
+}
+
+export async function removeSupplyLine(orderId, lineId) {
+  const { error } = await supabase.from("supply_order_items").delete().eq("id", lineId);
+  if (error) throw error;
+  return recalcSupplyOrder(orderId);
+}
+
+// HQ moves an OLD still-requested order onto the new billing (GST per
+// item, 18 % on courier, rounded). Nothing changes until HQ does this.
+export async function switchSupplyToItemGst(orderId) {
+  const lines = await fetchSupplyOrderItems(orderId);
+  for (const l of lines) {
+    const row = {};
+    if (l.gst_pct == null) row.gst_pct = DEFAULT_ITEM_GST;
+    if (l.requested_qty == null && !l.added_by_hq) row.requested_qty = l.qty;
+    if (Object.keys(row).length) {
+      const { error } = await supabase.from("supply_order_items").update(row).eq("id", l.id);
+      if (error) throw error;
+    }
+  }
+  const { error } = await supabase.from("supply_orders").update({ bill_version: 2, gst_pct: 0 }).eq("id", orderId);
+  if (error) throw error;
+  return recalcSupplyOrder(orderId);
 }
 
 // HQ records a supply payment made another way (bank transfer, cash).

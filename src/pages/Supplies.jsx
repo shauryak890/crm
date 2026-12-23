@@ -4,6 +4,8 @@ import { C, inr, fmtDate } from "../theme";
 import * as api from "../lib/api";
 import { PageHead, Card, Btn, Badge, IconCircle } from "../components/ui";
 import { inr as supInr, SupplyBill, SupplyPaidBadge, PayQrButton } from "../components/SupplyPayment";
+import SupplyOrderEditor from "../components/SupplyOrderEditor";
+import { isBillV2 } from "../lib/supplyBill";
 
 const STATUS_TONE = { requested: "warn", approved: "info", dispatched: "info", received: "success", cancelled: "danger" };
 const STATUS_LABEL = { requested: "Requested", approved: "Approved by HQ", dispatched: "Dispatched", received: "Received", cancelled: "Cancelled" };
@@ -20,6 +22,14 @@ export default function Supplies({ profile, isSuperAdmin, outlets = [], billingO
   const [err, setErr] = useState("");
   const [history, setHistory] = useState([]); // [{ id, lines }], newest first
 
+  // Outlet: open an order to see its lines (and what HQ changed).
+  const [openItems, setOpenItems] = useState(null);
+  const [itemLines, setItemLines] = useState([]);
+  const toggleItems = async (o) => {
+    if (openItems === o.id) { setOpenItems(null); return; }
+    setOpenItems(o.id); setItemLines([]);
+    try { setItemLines(await api.fetchSupplyOrderItems(o.id)); } catch { /* keep empty */ }
+  };
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -227,6 +237,7 @@ export default function Supplies({ profile, isSuperAdmin, outlets = [], billingO
             <Card><p style={{ color: C.textMute, fontSize: 13.5, padding: 6 }}>No supply orders yet.</p></Card>
           ) : orders.map((o) => (
             <Card key={o.id} hover>
+              {/* read-only lines: what HQ priced or changed */}
               <div className="flex items-center justify-between gap-4" style={{ flexWrap: "wrap" }}>
                 <div className="flex items-center gap-3">
                   <IconCircle icon={o.status === "received" ? CheckCircle2 : Clock} tone={o.status === "received" ? "green" : "amber"} size={40} />
@@ -258,8 +269,15 @@ export default function Supplies({ profile, isSuperAdmin, outlets = [], billingO
                       catch (e) { toast && toast("Could not update: " + e.message); }
                     }}>Mark received</Btn>
                   )}
+                  {isBillV2(o) && <Btn variant="ghost" small onClick={() => toggleItems(o)}>{openItems === o.id ? "Hide items" : "View items"}</Btn>}
                 </div>
               </div>
+              {openItems === o.id && (
+                <div style={{ marginTop: 12, borderTop: `1px solid ${C.borderSoft}`, paddingTop: 10 }}>
+                  {itemLines.length === 0 ? <p style={{ fontSize: 12.5, color: C.textFaint }}>Loading items…</p>
+                    : <SupplyOrderEditor order={o} lines={itemLines} editable={false} onChanged={() => {}} />}
+                </div>
+              )}
             </Card>
           ))}
         </div>

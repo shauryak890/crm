@@ -112,6 +112,8 @@ import HQOffers from "./HQOffers";
 import HQAssistant from "./HQAssistant";
 import HQLeads from "./HQLeads";
 import { inr as supInr, SupplyBill, SupplyPaidBadge, supplyBreakdown, isSupplyPaid } from "../../components/SupplyPayment";
+import SupplyOrderEditor from "../../components/SupplyOrderEditor";
+import { isBillV2 } from "../../lib/supplyBill";
 import Royalty, { RoyaltyOverviewCard } from "../Royalty";
 import { needsAction, waitingMinutes, missedAppPickup } from "../../lib/leads";
 import { Tag, Sparkles, Megaphone, Percent } from "lucide-react";
@@ -875,7 +877,18 @@ function SupplyOrdersCard({ orders, onReload }) {
     if (status === "cancelled") {
       note = prompt(`Reject supply order #${o.order_no}? Optional reason for the outlet:`, "");
       if (note === null) return;
-    } else if (!confirm(`${verb} — supply order #${o.order_no} (${o.outlet?.name || "outlet"})?`)) return;
+    } else {
+      // New billing: every item priced, and the total fresh, before it's approved.
+      if (isBillV2(o) && o.status === "requested" && status !== "cancelled") {
+        try {
+          const ls = await api.fetchSupplyOrderItems(o.id);
+          if (!ls.length) { alert("This order has no items."); return; }
+          if (ls.some((l) => !(Number(l.unit_price) > 0))) { alert("Enter a rate for every item before approving."); return; }
+          await api.recalcSupplyOrder(o.id);
+        } catch (e) { alert("Could not check the order: " + e.message); return; }
+      }
+      if (!confirm(`${verb} — supply order #${o.order_no} (${o.outlet?.name || "outlet"})?`)) return;
+    }
     try { await api.updateSupplyOrderStatus(o.id, status, note || undefined); await onReload(); }
     catch (e) { alert("Could not update: " + e.message); }
   };
@@ -957,6 +970,21 @@ function SupplyOrdersCard({ orders, onReload }) {
           </div>
           {open === o.id && (
             <div style={{ padding: "0 20px 14px", background: C.bg }}>
+              {isBillV2(o) ? (
+                lines.length === 0 ? <p style={{ fontSize: 12.5, color: C.textFaint, padding: "10px 0" }}>Loading items…</p> : (
+                  <>
+                    <SupplyOrderEditor order={o} lines={lines} editable={o.status === "requested"}
+                      onChanged={async () => { setLines(await api.fetchSupplyOrderItems(o.id)); await onReload(); }} />
+                    {o.status !== "requested" && o.status !== "cancelled" && (
+                      <div style={{ marginTop: 8, fontSize: 12.5 }}>
+                        {isSupplyPaid(o)
+                          ? <span style={{ color: C.green, fontWeight: 600 }}>Paid{o.payment_method ? ` · ${o.payment_method}` : ""}{o.paid_at ? ` · ${fmtDate(o.paid_at)}` : ""}</span>
+                          : <Btn variant="outline" small onClick={() => markPaid(o)}>Mark paid (bank transfer)</Btn>}
+                      </div>
+                    )}
+                  </>
+                )
+              ) : (<>
               {lines.length === 0 ? <p style={{ fontSize: 12.5, color: C.textFaint, padding: "10px 0" }}>Loading items…</p> :
                 <table style={{ width: "100%", fontSize: 12.5, borderCollapse: "collapse" }}>
                   <tbody>
@@ -1005,6 +1033,16 @@ function SupplyOrdersCard({ orders, onReload }) {
                   </div>
                 );
               })()}
+              {o.status === "requested" && lines.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <Btn variant="outline" small onClick={async () => {
+                    if (!confirm(`Switch supply #${o.order_no} to item-wise GST? You can then edit quantities, rates and GST per item; courier gets 18% GST and the total is rounded to the rupee.`)) return;
+                    try { await api.switchSupplyToItemGst(o.id); setLines(await api.fetchSupplyOrderItems(o.id)); await onReload(); }
+                    catch (e) { alert("Could not switch: " + e.message); }
+                  }}>Switch to item-wise GST &amp; edit items</Btn>
+                </div>
+              )}
+              </>)}
             </div>
           )}
         </div>

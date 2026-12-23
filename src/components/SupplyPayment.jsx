@@ -20,8 +20,9 @@ export function supplyBreakdown(o) {
   const courier = Number(o?.courier_charge) || 0;
   const gstPct = Number(o?.gst_pct) || 0;
   const gst = Number(o?.gst_amount) || 0;
-  const items = o?.items_total != null ? Number(o.items_total) : Math.max(0, total - courier - gst);
-  return { items, courier, gstPct, gst, total };
+  const roundOff = Number(o?.round_off) || 0;
+  const items = o?.items_total != null ? Number(o.items_total) : Math.max(0, total - courier - gst - roundOff);
+  return { items, courier, gstPct, gst, roundOff, total, v2: Number(o?.bill_version) === 2 };
 }
 
 export const isSupplyPaid = (o) => o?.payment_status === "paid";
@@ -31,7 +32,7 @@ export const isSupplyPayable = (o) =>
 
 export function SupplyBill({ o, compact = false }) {
   const b = supplyBreakdown(o);
-  if (!b.courier && !b.gst) return null;
+  if (!b.v2 && !b.courier && !b.gst) return null;
   const row = (k, v) => (
     <div className="flex items-center justify-between" style={{ fontSize: 12.5, padding: "2px 0" }}>
       <span style={{ color: C.textMute }}>{k}</span><span style={{ color: C.text, fontWeight: 600 }}>{v}</span>
@@ -39,9 +40,10 @@ export function SupplyBill({ o, compact = false }) {
   );
   return (
     <div style={{ minWidth: compact ? 200 : 240 }}>
-      {row("Items", inr(b.items))}
+      {row(b.v2 ? "Goods value" : "Items", inr(b.items))}
       {b.courier > 0 && row("Courier", inr(b.courier))}
-      {b.gst > 0 && row(`GST ${b.gstPct}%`, inr(b.gst))}
+      {b.gst > 0 && row(b.v2 ? "GST" : `GST ${b.gstPct}%`, inr(b.gst))}
+      {b.v2 && b.roundOff !== 0 && row("Round off", `${b.roundOff > 0 ? "+" : "−"}${inr(Math.abs(b.roundOff))}`)}
       <div className="flex items-center justify-between" style={{ fontSize: 13, padding: "4px 0 0", borderTop: `1px solid ${C.borderSoft}`, marginTop: 3 }}>
         <span style={{ color: C.navy, fontWeight: 700 }}>Total</span><span style={{ color: C.navy, fontWeight: 800 }}>{inr(b.total)}</span>
       </div>
@@ -97,7 +99,9 @@ export function SupplyPayQr({ o, onClose, onPaid }) {
           <p style={{ fontSize: 32, fontWeight: 900, color: C.navy }}>{inr(qr.amount)}</p>
           {b && (b.courier > 0 || b.gst > 0) && (
             <p style={{ fontSize: 12, color: C.textMute }}>
-              Items {inr(b.items)}{b.courier > 0 ? ` + courier ${inr(b.courier)}` : ""}{b.gst > 0 ? ` + GST ${b.gst_pct}% ${inr(b.gst)}` : ""}
+              {b.gst_pct == null ? "Goods" : "Items"} {inr(b.items)}{b.courier > 0 ? ` + courier ${inr(b.courier)}` : ""}
+              {b.gst > 0 ? ` + GST${b.gst_pct == null ? "" : ` ${b.gst_pct}%`} ${inr(b.gst)}` : ""}
+              {b.round_off ? ` ${b.round_off > 0 ? "+" : "−"} round off ${inr(Math.abs(b.round_off))}` : ""}
             </p>
           )}
           <img src={qr.imageUrl} alt="UPI payment QR" style={{ width: "100%", maxWidth: 300, margin: "12px auto 0", display: "block" }} />
